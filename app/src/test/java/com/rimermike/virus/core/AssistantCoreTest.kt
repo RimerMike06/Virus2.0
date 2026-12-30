@@ -33,4 +33,25 @@ class AssistantCoreTest {
         assertTrue(SafetyPolicy.isAllowed(ActionRisk.DESTRUCTIVE, true))
         assertTrue(SafetyPolicy.isAllowed(ActionRisk.SAFE, false))
     }
+    @Test fun destructiveToolCannotRunWithoutExplicitConfirmation() {
+        var executed = false
+        val registry = AssistantToolRegistry()
+        registry.register(object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("test.delete", "Test destructive tool", ActionRisk.DESTRUCTIVE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                executed = true
+                return ToolExecutionResult(true, "done")
+            }
+        })
+        val denied = registry.execute("test.delete", emptyMap())
+        assertFalse(denied.success)
+        assertFalse(executed)
+        val allowed = registry.execute("test.delete", emptyMap(), ToolExecutionContext(explicitlyConfirmed = true))
+        assertTrue(allowed.success)
+        assertTrue(executed)
+    }
+
+    @Test fun unknownToolIsRejected() {
+        assertFalse(AssistantToolRegistry().execute("missing", emptyMap()).success)
+    }
 }
