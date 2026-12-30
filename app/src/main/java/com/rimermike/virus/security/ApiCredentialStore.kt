@@ -55,6 +55,23 @@ class ApiCredentialStore(context: Context) {
             .apply()
     }
 
+    fun saveCustomProviderConfig(endpoint: String, model: String) {
+        require(endpoint.startsWith("https://", ignoreCase = true)) {
+            "Custom API endpoint must use HTTPS."
+        }
+        require(model.isNotBlank()) { "Model must not be blank." }
+        preferences.edit()
+            .putString(CUSTOM_ENDPOINT, endpoint.trim())
+            .putString(CUSTOM_MODEL, model.trim())
+            .apply()
+    }
+
+    fun getCustomProviderEndpoint(): String? =
+        preferences.getString(CUSTOM_ENDPOINT, null)
+
+    fun getCustomProviderModel(): String? =
+        preferences.getString(CUSTOM_MODEL, null)
+
     fun setSelectedProvider(provider: String) {
         require(provider in SUPPORTED_PROVIDERS) { "Unsupported provider." }
         preferences.edit().putString(SELECTED_PROVIDER, provider).apply()
@@ -88,6 +105,8 @@ class ApiCredentialStore(context: Context) {
         private const val KEY_ALIAS = "virus_provider_credentials_aes"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val SELECTED_PROVIDER = "selected_provider"
-        private val SUPPORTED_PROVIDERS = setOf("Groq", "OpenRouter")
+        private const val CUSTOM_ENDPOINT = "custom_endpoint"
+        private const val CUSTOM_MODEL = "custom_model"
+        private val SUPPORTED_PROVIDERS = setOf("Groq", "OpenRouter", "Custom")
     }
 }
