@@ -83,7 +83,15 @@ class MainActivity : Activity() {
                     text = "Отправка…"
                     answer.text = "VIRUS подключается к ИИ…"
                     aiExecutor.execute {
-                        val result = try { assistant.reply(prompt).let { it.conversation.joinToString("\n\n") { item -> (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content }.ifBlank { it.answer } } catch (error: Exception) { "Ошибка: " + (error.message ?: "неизвестная ошибка") }
+                        val result = try {
+                            val reply = assistant.reply(prompt)
+                            val transcript = reply.conversation.joinToString("\n\n") { item ->
+                                (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content
+                            }
+                            transcript.ifBlank { reply.answer }
+                        } catch (error: Exception) {
+                            "Ошибка: " + (error.message ?: "неизвестная ошибка")
+                        }
                         runOnUiThread {
                             answer.text = result
                             isEnabled = true
@@ -96,6 +104,20 @@ class MainActivity : Activity() {
         chatPanel.addView(space(8))
         chatPanel.addView(promptInput)
         chatPanel.addView(sendButton)
+        chatPanel.addView(Button(this).apply {
+            text = "Очистить историю диалога"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Очистить историю?")
+                    .setMessage("Все сохранённые сообщения будут удалены с этого устройства. API-ключи не затрагиваются.")
+                    .setPositiveButton("Очистить") { _, _ ->
+                        assistant.clearHistory()
+                        answer.text = "История диалога очищена."
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+        })
         chatPanel.addView(space(8))
         chatPanel.addView(answer)
         content.addView(chatPanel)
@@ -126,6 +148,11 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshProviderStatus()
+    }
+
+    override fun onDestroy() {
+        aiExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun showProviderSettings() {
