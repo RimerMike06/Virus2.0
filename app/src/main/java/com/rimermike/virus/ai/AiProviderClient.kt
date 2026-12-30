@@ -12,39 +12,35 @@ import java.net.URL
 class AiProviderClient(private val credentials: ApiCredentialStore) {
     private data class ProviderConfig(val id: String, val endpoint: String, val model: String)
 
-    fun send(prompt: String): String {
+    fun send(prompt: String): String =
+        sendConversation("Ты — полезный ИИ-ассистент. Отвечай ясно и точно.", listOf(ChatMessage("user", prompt)))
+
+    fun sendConversation(systemPrompt: String, messages: List<ChatMessage>): String {
+        if (messages.isEmpty()) return "Сообщение пустое."
         val selected = credentials.getSelectedProvider()
             ?: return "Сначала настрой ИИ-провайдера и сохрани API-ключ."
         val order = (listOf(selected) + listOf("Groq", "OpenRouter", "Custom"))
             .distinct().filter { credentials.hasKey(it) && configFor(it) != null }
         if (order.isEmpty()) return "Нет сохранённого API-ключа или настроек провайдера."
 
-        var lastError = "ИИ-провайдер недоступен."
+        var lastError = "Ошибка подключения: ИИ-провайдер недоступен."
         for (provider in order) {
-            val key = credentials.get(provider) ?: continue
+            val key = try { credentials.get(provider) } catch (_: Exception) { null } ?: continue
             try {
-                return request(configFor(provider)!!, key, prompt)
+                return request(configFor(provider)!!, key, systemPrompt, messages)
             } catch (e: ProviderException) {
-                lastError = e.message ?: lastError
+                lastError = "Ошибка подключения: " + (e.message ?: "ошибка провайдера")
                 if (!e.retryable) break
             } catch (_: Exception) {
-                lastError = "Не удалось связаться с $provider. Проверь адрес API и интернет."
+                lastError = "Ошибка подключения: не удалось связаться с $provider. Проверь адрес API и интернет."
             }
         }
         return lastError
     }
 
     private fun configFor(provider: String): ProviderConfig? = when (provider) {
-        "Groq" -> ProviderConfig(
-            "Groq",
-            "https://api.groq.com/openai/v1/chat/completions",
-            "openai/gpt-oss-20b"
-        )
-        "OpenRouter" -> ProviderConfig(
-            "OpenRouter",
-            "https://openrouter.ai/api/v1/chat/completions",
-            "openrouter/free"
-        )
+        "Groq" -> ProviderConfig("Groq", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b")
+        "OpenRouter" -> ProviderConfig("OpenRouter", "https://openrouter.ai/api/v1/chat/completions", "openrouter/free")
         "Custom" -> {
             val endpoint = credentials.getCustomProviderEndpoint()
             val model = credentials.getCustomProviderModel()
@@ -54,12 +50,17 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
         else -> null
     }
 
-    private fun request(config: ProviderConfig, key: String, prompt: String): String {
+    private fun request(
+        config: ProviderConfig,
+        key: String,
+        systemPrompt: String,
+        messages: List<ChatMessage>
+    ): String {
         val connection = URL(config.endpoint).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 15000
-            connection.readTimeout = 45000
+            connection.readTimeout = 60000
             connection.doOutput = true
             connection.setRequestProperty("Authorization", "Bearer $key")
             connection.setRequestProperty("Content-Type", "application/json")
@@ -67,12 +68,12 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
                 connection.setRequestProperty("HTTP-Referer", "https://github.com/RimerMike06/Virus2.0")
                 connection.setRequestProperty("X-Title", "VIRUS 2.0")
             }
+            val apiMessages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
+            messages.forEach { apiMessages.put(JSONObject().put("role", it.role).put("content", it.content)) }
             val payload = JSONObject()
                 .put("model", config.model)
-                .put("messages", JSONArray().put(
-                    JSONObject().put("role", "user").put("content", prompt)
-                ))
-                .put("max_tokens", 700)
+                .put("messages", apiMessages)
+                .put("max_tokens", 1200)
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -80,11 +81,11 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
                 BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
             }.orEmpty()
             if (status !in 200..299) {
-                val retry = status == 429 || status >= 500
+                val retry = status == 401 || status == 403 || status == 429 || status >= 500
                 val message = when (status) {
-                    401, 403 -> "${config.id} отклонил ключ или запретил доступ. Проверь настройки."
+                    401, 403 -> "${config.id} отклонил ключ или запретил доступ."
                     402 -> "${config.id} сообщил об ограничении баланса или тарифа."
-                    404 -> "Модель ${config.model} или endpoint не найдены у ${config.id}."
+                    404 -> "Модель или endpoint не найдены у ${config.id}."
                     429 -> "${config.id} ограничил запросы. Проверяю резервный провайдер."
                     in 500..599 -> "${config.id} временно недоступен."
                     else -> "${config.id} вернул HTTP $status."
