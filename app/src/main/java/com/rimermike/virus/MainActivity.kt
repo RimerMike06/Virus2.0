@@ -125,12 +125,13 @@ class MainActivity : Activity() {
     }
 
     private fun showProviderSettings() {
-        val providers = arrayOf("OpenRouter", "Groq")
+        val providers = arrayOf("OpenRouter", "Groq", "Custom OpenAI-compatible")
         AlertDialog.Builder(this)
             .setTitle("Выбери ИИ-провайдера")
             .setItems(providers) { _, which ->
                 val provider = providers[which]
-                showApiKeyEntry(provider)
+                if (provider == "Custom OpenAI-compatible") showCustomProviderSettings()
+                else showApiKeyEntry(provider)
             }
             .setNegativeButton("Отмена", null)
             .show()
@@ -155,10 +156,58 @@ class MainActivity : Activity() {
                         credentials.save(provider, key)
                         credentials.setSelectedProvider(provider)
                         refreshProviderStatus()
-                        showMessage("Ключ сохранён на устройстве. Подключение к API будет активировано следующим этапом.")
+                        showMessage("Ключ сохранён на устройстве.")
                     } catch (error: Exception) {
                         showMessage("Не удалось сохранить ключ: ${error.message ?: "ошибка хранилища"}")
                     }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showCustomProviderSettings() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val endpoint = EditText(this).apply {
+            hint = "Полный HTTPS URL: https://example.com/v1/chat/completions"
+            setSingleLine(true)
+            setText(credentials.getCustomProviderEndpoint().orEmpty())
+        }
+        val model = EditText(this).apply {
+            hint = "ID модели, например model-name"
+            setSingleLine(true)
+            setText(credentials.getCustomProviderModel().orEmpty())
+        }
+        val key = EditText(this).apply {
+            hint = "API-ключ"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        fields.addView(endpoint)
+        fields.addView(model)
+        fields.addView(key)
+        AlertDialog.Builder(this)
+            .setTitle("Свой OpenAI-совместимый API")
+            .setMessage("Укажи полный HTTPS адрес chat/completions, модель и API-ключ. Ключ будет зашифрован на устройстве.")
+            .setView(fields)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val endpointValue = endpoint.text?.toString()?.trim().orEmpty()
+                val modelValue = model.text?.toString()?.trim().orEmpty()
+                val keyValue = key.text?.toString()?.trim().orEmpty()
+                try {
+                    require(endpointValue.startsWith("https://", ignoreCase = true)) { "Нужен HTTPS адрес." }
+                    require(modelValue.isNotBlank()) { "Укажи ID модели." }
+                    require(keyValue.isNotBlank() || credentials.hasKey("Custom")) { "Укажи API-ключ." }
+                    credentials.saveCustomProviderConfig(endpointValue, modelValue)
+                    if (keyValue.isNotBlank()) credentials.save("Custom", keyValue)
+                    credentials.setSelectedProvider("Custom")
+                    refreshProviderStatus()
+                    showMessage("Пользовательский API сохранён.")
+                } catch (error: Exception) {
+                    showMessage("Не удалось сохранить настройки: " + (error.message ?: "ошибка"))
                 }
             }
             .setNegativeButton("Отмена", null)
