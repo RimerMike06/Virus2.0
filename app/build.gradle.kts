@@ -5,11 +5,12 @@ plugins {
 
 android {
     namespace = "com.rimermike.virus"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.rimermike.virus"
         minSdk = 26
+        // Keep targetSdk at 35 until Android 16 behavior changes are tested on-device.
         targetSdk = 35
         versionCode = 1
         versionName = "2.0.0"
@@ -18,6 +19,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
     }
 }
 
