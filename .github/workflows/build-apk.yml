@@ -2,7 +2,7 @@ name: Build VIRUS 2.0 APK
 
 on:
   push:
-    branches: [main, android-16-foundation]
+    branches: [main, android-16-foundation, virus-core-foundation]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +41,9 @@ jobs:
 
       - name: Run Android Lint
         run: gradle --no-daemon lintDebug
+
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
