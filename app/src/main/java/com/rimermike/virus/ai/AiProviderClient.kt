@@ -8,7 +8,14 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** OpenAI-compatible API client. Keys are read from encrypted storage only when needed. */
+/**
+ * VIRUS AI Gateway.
+ *
+ * Uses a provider-neutral request path and automatically falls back between
+ * configured providers. OpenRouter's free router selects an available free
+ * model dynamically, avoiding a hard dependency on one model ID.
+ * Keys are read from encrypted storage only when needed.
+ */
 class AiProviderClient(private val credentials: ApiCredentialStore) {
     fun send(prompt: String): String {
         val selected = credentials.getSelectedProvider()
@@ -42,7 +49,7 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
             }
             "OpenRouter" -> {
                 endpoint = "https://openrouter.ai/api/v1/chat/completions"
-                model = "openai/gpt-oss-20b:free"
+                model = "openrouter/free"
             }
             else -> throw ProviderException("Неизвестный провайдер.", false)
         }
