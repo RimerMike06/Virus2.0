@@ -13,6 +13,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.rimermike.virus.security.ApiCredentialStore
+import com.rimermike.virus.ai.AiProviderClient
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val pageColor = Color.rgb(13, 18, 28)
@@ -21,6 +23,7 @@ class MainActivity : Activity() {
     private val secondaryText = Color.rgb(166, 180, 199)
     private lateinit var providerStatus: TextView
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
+    private val aiExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,6 +58,43 @@ class MainActivity : Activity() {
             setOnClickListener { showProviderSettings() }
         })
         content.addView(providerPanel)
+        content.addView(space(14))
+        val chatPanel = panel("Проверка ИИ", "Отправь сообщение, чтобы проверить реальное соединение с выбранным провайдером.")
+        val promptInput = EditText(this).apply {
+            hint = "Напиши сообщение VIRUS"
+            setTextColor(primaryText)
+            setHintTextColor(secondaryText)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+        }
+        val answer = label("Ответ появится здесь.", 14, secondaryText, false)
+        val sendButton = Button(this).apply {
+            text = "Отправить ИИ"
+            setOnClickListener {
+                val prompt = promptInput.text?.toString()?.trim().orEmpty()
+                if (prompt.isBlank()) {
+                    showMessage("Сначала напиши сообщение.")
+                } else {
+                    isEnabled = false
+                    text = "Отправка…"
+                    answer.text = "VIRUS подключается к ИИ…"
+                    aiExecutor.execute {
+                        val result = AiProviderClient(credentials).send(prompt)
+                        runOnUiThread {
+                            answer.text = result
+                            isEnabled = true
+                            text = "Отправить ИИ"
+                        }
+                    }
+                }
+            }
+        }
+        chatPanel.addView(space(8))
+        chatPanel.addView(promptInput)
+        chatPanel.addView(sendButton)
+        chatPanel.addView(space(8))
+        chatPanel.addView(answer)
+        content.addView(chatPanel)
         content.addView(space(14))
         content.addView(panel(
             "Голосовое общение",
