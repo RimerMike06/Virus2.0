@@ -1,19 +1,26 @@
 package com.rimermike.virus
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.rimermike.virus.security.ApiCredentialStore
 
 class MainActivity : Activity() {
     private val pageColor = Color.rgb(13, 18, 28)
     private val panelColor = Color.rgb(25, 33, 47)
     private val primaryText = Color.rgb(240, 244, 250)
     private val secondaryText = Color.rgb(166, 180, 199)
+    private lateinit var providerStatus: TextView
+    private val credentials by lazy { ApiCredentialStore(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,9 +39,22 @@ class MainActivity : Activity() {
         content.addView(space(24))
         content.addView(panel(
             "Ядро VIRUS",
-            "Основа приложения установлена. Подключение ИИ-провайдера и инструментов будет добавлено следующими этапами.",
-            "СТАТУС: БАЗОВАЯ ВЕРСИЯ"
+            "Модульная основа установлена. Подключение ИИ-провайдеров готовится."
         ))
+        content.addView(space(14))
+        val providerPanel = panel(
+            "ИИ-провайдер",
+            "Ключи API хранятся в зашифрованном виде на этом устройстве."
+        )
+        providerStatus = label("", 12, Color.rgb(116, 210, 170), true)
+        providerPanel.addView(space(8))
+        providerPanel.addView(providerStatus)
+        providerPanel.addView(space(10))
+        providerPanel.addView(Button(this).apply {
+            text = "Настроить провайдера"
+            setOnClickListener { showProviderSettings() }
+        })
+        content.addView(providerPanel)
         content.addView(space(14))
         content.addView(panel(
             "Голосовое общение",
@@ -52,7 +72,7 @@ class MainActivity : Activity() {
         ))
         content.addView(space(24))
         content.addView(label(
-            "Это первая техническая сборка-платформа. Функции будут подключаться и проверяться поэтапно.",
+            "Это экспериментальная платформа. Функции подключаются и проверяются поэтапно.",
             13, secondaryText, false
         ))
 
@@ -61,22 +81,72 @@ class MainActivity : Activity() {
             addView(content)
         }
         setContentView(scroll)
+        refreshProviderStatus()
     }
 
-    private fun panel(title: String, description: String, status: String? = null): LinearLayout {
-        return LinearLayout(this).apply {
+    private fun showProviderSettings() {
+        val providers = arrayOf("OpenRouter", "Groq")
+        AlertDialog.Builder(this)
+            .setTitle("Выбери ИИ-провайдера")
+            .setItems(providers) { _, which ->
+                val provider = providers[which]
+                showApiKeyEntry(provider)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showApiKeyEntry(provider: String) {
+        val input = EditText(this).apply {
+            hint = "Вставь API-ключ"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("API-ключ: $provider")
+            .setMessage("Ключ будет зашифрован и сохранён только в хранилище приложения на этом устройстве.")
+            .setView(input)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val key = input.text?.toString()?.trim().orEmpty()
+                if (key.isBlank()) {
+                    showMessage("Пустой ключ не сохранён.")
+                } else {
+                    try {
+                        credentials.save(provider, key)
+                        credentials.setSelectedProvider(provider)
+                        refreshProviderStatus()
+                        showMessage("Ключ сохранён на устройстве. Подключение к API будет активировано следующим этапом.")
+                    } catch (error: Exception) {
+                        showMessage("Не удалось сохранить ключ: ${error.message ?: "ошибка хранилища"}")
+                    }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun refreshProviderStatus() {
+        val provider = credentials.getSelectedProvider()
+        providerStatus.text = if (provider != null && credentials.hasKey(provider)) {
+            "Выбран: $provider • API-ключ сохранён"
+        } else {
+            "Провайдер не настроен"
+        }
+    }
+
+    private fun showMessage(message: String) {
+        AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show()
+    }
+
+    private fun panel(title: String, description: String): LinearLayout =
+        LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
             setBackgroundColor(panelColor)
             addView(label(title, 18, primaryText, true))
             addView(space(8))
             addView(label(description, 14, secondaryText, false))
-            if (status != null) {
-                addView(space(12))
-                addView(label(status, 11, Color.rgb(116, 210, 170), true))
-            }
         }
-    }
 
     private fun label(text: String, size: Int, color: Int, bold: Boolean): TextView =
         TextView(this).apply {
