@@ -19,7 +19,6 @@ import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AssistantToolRegistry
-import com.rimermike.virus.security.SharedPreferencesDeletionPermissionStore
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -34,8 +33,7 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
-    private val deletionPermissionStore by lazy { SharedPreferencesDeletionPermissionStore(applicationContext) }
-    private val toolRegistry by lazy { AssistantToolRegistry(deletionPermissionStore = deletionPermissionStore).apply { register(AndroidDiagnosticsTool(applicationContext)) } }
+    private val toolRegistry by lazy { AssistantToolRegistry().apply { register(AndroidDiagnosticsTool(applicationContext)) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,19 +177,11 @@ class MainActivity : Activity() {
             setOnClickListener {
                 val toolId = "android.device_info"
                 val arguments = emptyMap<String, String>()
+                val result = toolRegistry.execute(toolId, arguments)
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Подтвердить действие VIRUS?")
-                    .setMessage("VIRUS запросит базовые сведения об устройстве: модель, версию Android и версию приложения. Личные файлы и данные приложений не читаются. Выполнить сейчас?")
-                    .setPositiveButton("Разрешить один раз") { _, _ ->
-                        val approval = toolRegistry.approve(toolId, arguments)
-                        val result = toolRegistry.execute(toolId, arguments, approval)
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle(if (result.success) "Диагностика Android" else "Ошибка диагностики")
-                            .setMessage(result.message)
-                            .setPositiveButton("Закрыть", null)
-                            .show()
-                    }
-                    .setNegativeButton("Отмена", null)
+                    .setTitle(if (result.success) "Диагностика Android" else "Ошибка диагностики")
+                    .setMessage(result.message)
+                    .setPositiveButton("Закрыть", null)
                     .show()
             }
         })
@@ -199,23 +189,16 @@ class MainActivity : Activity() {
         content.addView(space(14))
         val toolsPanel = panel(
             "Центр инструментов",
-            "Каждое действие запрашивает отдельное подтверждение. Android всё равно ограничивает доступ приложений системной песочницей."
+            "Обычные действия выполняются без лишних вопросов. Перед удалением или заменой конкретных данных VIRUS обязан запросить отдельное подтверждение. Android ограничивает доступ приложений системной песочницей."
         )
         toolsPanel.addView(Button(this).apply {
             text = "Выбрать файл и прочитать"
             setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Подтвердить чтение файла")
-                    .setMessage("После разрешения откроется системный выбор файлов. VIRUS прочитает только выбранный тобой файл.")
-                    .setPositiveButton("Продолжить") { _, _ ->
-                        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-                            type = "*/*"
-                        }
-                        startActivityForResult(intent, REQUEST_READ_FILE)
-                    }
-                    .setNegativeButton("Отмена", null)
-                    .show()
+                val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(intent, REQUEST_READ_FILE)
             }
         })
         toolsPanel.addView(Button(this).apply {
@@ -235,15 +218,8 @@ class MainActivity : Activity() {
                         if (uri == null || uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank()) {
                             showMessage("Укажи корректный HTTP или HTTPS адрес.")
                         } else {
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Подтвердить открытие сайта")
-                                .setMessage("VIRUS передаст этот адрес браузеру:\\n$raw")
-                                .setPositiveButton("Открыть") { _, _ ->
-                                    try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
-                                    catch (_: Exception) { showMessage("Не найдено приложение для открытия адреса.") }
-                                }
-                                .setNegativeButton("Отмена", null)
-                                .show()
+                            try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+                            catch (_: Exception) { showMessage("Не найдено приложение для открытия адреса.") }
                         }
                     }
                     .setNegativeButton("Отмена", null)
@@ -253,15 +229,8 @@ class MainActivity : Activity() {
         toolsPanel.addView(Button(this).apply {
             text = "Открыть Termux"
             setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Подтвердить запуск Termux")
-                    .setMessage("VIRUS откроет приложение Termux. Команды пока не запускаются: для безопасного выполнения нужен отдельный настроенный мост Termux:Tasker с проверкой каждой команды.")
-                    .setPositiveButton("Открыть") { _, _ ->
-                        val launch = packageManager.getLaunchIntentForPackage("com.termux")
-                        if (launch != null) startActivity(launch) else showMessage("Termux не установлен.")
-                    }
-                    .setNegativeButton("Отмена", null)
-                    .show()
+                val launch = packageManager.getLaunchIntentForPackage("com.termux")
+                if (launch != null) startActivity(launch) else showMessage("Termux не установлен. Команды пока не запускаются: мост Termux:Tasker ещё не подключён.")
             }
         })
         toolsPanel.addView(label(
@@ -274,11 +243,6 @@ class MainActivity : Activity() {
             "Безопасность данных",
             "VIRUS не должен удалять файлы, приложения или другие данные без явного подтверждения пользователя."
         ))
-        content.addView(space(8))
-        content.addView(Button(this).apply {
-            text = "Хранилище разрешений на удаление"
-            setOnClickListener { showDeletionPermissions() }
-        })
         content.addView(space(24))
         content.addView(label(
             "Это экспериментальная платформа. Функции подключаются и проверяются поэтапно.",
@@ -326,35 +290,6 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         aiExecutor.shutdown()
         super.onDestroy()
-    }
-
-    private fun showDeletionPermissions() {
-        val permissions = toolRegistry.deletionPermissions()
-        if (permissions.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("Разрешения на удаление")
-                .setMessage("Постоянных разрешений пока нет. Они появятся здесь, когда будет подключён инструмент удаления и ты явно разрешишь ему работу с конкретным объектом. Общих разрешений на удаление нет.")
-                .setPositiveButton("Закрыть", null)
-                .show()
-            return
-        }
-        val labels = permissions.map { it.toolId + "\\n" + it.targetId }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Разрешения на удаление")
-            .setItems(labels) { _, index ->
-                val permission = permissions[index]
-                AlertDialog.Builder(this)
-                    .setTitle("Отозвать разрешение?")
-                    .setMessage("Инструмент: " + permission.toolId + "\\nОбъект: " + permission.targetId + "\\nПосле отзыва это разрешение нельзя будет использовать.")
-                    .setPositiveButton("Отозвать") { _, _ ->
-                        toolRegistry.revokeDeletionPermission(permission.toolId, permission.targetId)
-                        showDeletionPermissions()
-                    }
-                    .setNegativeButton("Назад", null)
-                    .show()
-            }
-            .setNegativeButton("Закрыть", null)
-            .show()
     }
 
     private fun showProviderSettings() {

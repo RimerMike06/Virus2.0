@@ -5,38 +5,42 @@ import org.junit.Test
 
 class DeletionRegistryPermissionTest {
     private class DeleteTool : AssistantTool {
-        override val descriptor = AssistantToolDescriptor("files.delete", "Delete exact target", ActionRisk.DESTRUCTIVE, "target")
+        override val descriptor = AssistantToolDescriptor("files.delete", "Delete exact target", ActionRisk.DESTRUCTIVE)
         var count = 0
         override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
             count++
+            assertTrue(context.explicitlyConfirmed)
             return ToolExecutionResult(true, "deleted")
         }
     }
-
     private class ReadTool : AssistantTool {
         override val descriptor = AssistantToolDescriptor("device.read", "Read device", ActionRisk.SAFE)
-        override fun execute(arguments: Map<String, String>, context: ToolExecutionContext) = ToolExecutionResult(true, "read")
+        var count = 0
+        override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+            count++
+            assertFalse(context.explicitlyConfirmed)
+            return ToolExecutionResult(true, "read")
+        }
     }
-
-    @Test fun deletionGrantIsExactAndRevocable() {
-        val store = InMemoryDeletionPermissionStore()
-        val registry = AssistantToolRegistry(deletionPermissionStore = store)
+    @Test fun deletionRequiresFreshExactOneUseApproval() {
+        val registry = AssistantToolRegistry()
         val tool = DeleteTool()
         registry.register(tool)
-        val target = mapOf("target" to "content://files/a")
-        assertTrue(registry.grantDeletionPermission("files.delete", target))
-        assertTrue(registry.execute("files.delete", target, null).success)
-        assertFalse(registry.execute("files.delete", mapOf("target" to "content://files/b"), null).success)
-        registry.revokeDeletionPermission("files.delete", "content://files/a")
-        assertFalse(registry.execute("files.delete", target, null).success)
+        val args = mapOf("target" to "content://files/a")
+        assertFalse(registry.execute("files.delete", args).success)
+        val approval = registry.approve("files.delete", args)
+        assertNotNull(approval)
+        assertFalse(registry.execute("files.delete", mapOf("target" to "content://files/b"), approval).success)
+        assertTrue(registry.execute("files.delete", args, registry.approve("files.delete", args)).success)
+        assertFalse(registry.execute("files.delete", args, approval).success)
         assertEquals(1, tool.count)
     }
-
-    @Test fun nonDeletionToolsStillRequireOneTimeApproval() {
-        val registry = AssistantToolRegistry(deletionPermissionStore = InMemoryDeletionPermissionStore())
-        registry.register(ReadTool())
-        assertFalse(registry.execute("device.read", emptyMap(), null).success)
-        val approval = registry.approve("device.read", emptyMap())
-        assertTrue(registry.execute("device.read", emptyMap(), approval).success)
+    @Test fun ordinaryReadDoesNotRequireConfirmation() {
+        val registry = AssistantToolRegistry()
+        val tool = ReadTool()
+        registry.register(tool)
+        assertTrue(registry.execute("device.read", emptyMap()).success)
+        assertEquals(1, tool.count)
+        assertNull(registry.approve("device.read", emptyMap()))
     }
 }
