@@ -22,6 +22,7 @@ import com.rimermike.virus.core.AssistantToolRegistry
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    companion object { private const val REQUEST_READ_FILE = 4102 }
     private val pageColor = Color.rgb(13, 18, 28)
     private val panelColor = Color.rgb(25, 33, 47)
     private val primaryText = Color.rgb(240, 244, 250)
@@ -192,6 +193,80 @@ class MainActivity : Activity() {
                     .show()
             }
         })
+
+        content.addView(space(14))
+        val toolsPanel = panel(
+            "Центр инструментов",
+            "Каждое действие запрашивает отдельное подтверждение. Android всё равно ограничивает доступ приложений системной песочницей."
+        )
+        toolsPanel.addView(Button(this).apply {
+            text = "Выбрать файл и прочитать"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Подтвердить чтение файла")
+                    .setMessage("После разрешения откроется системный выбор файлов. VIRUS прочитает только выбранный тобой файл.")
+                    .setPositiveButton("Продолжить") { _, _ ->
+                        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        startActivityForResult(intent, REQUEST_READ_FILE)
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Открыть интернет-адрес"
+            setOnClickListener {
+                val urlInput = EditText(this@MainActivity).apply {
+                    hint = "https://example.com"
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                    setSingleLine(true)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Какой адрес открыть?")
+                    .setView(urlInput)
+                    .setPositiveButton("Далее") { _, _ ->
+                        val raw = urlInput.text?.toString()?.trim().orEmpty()
+                        val uri = try { android.net.Uri.parse(raw) } catch (_: Exception) { null }
+                        if (uri == null || uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank()) {
+                            showMessage("Укажи корректный HTTP или HTTPS адрес.")
+                        } else {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Подтвердить открытие сайта")
+                                .setMessage("VIRUS передаст этот адрес браузеру:\\n$raw")
+                                .setPositiveButton("Открыть") { _, _ ->
+                                    try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+                                    catch (_: Exception) { showMessage("Не найдено приложение для открытия адреса.") }
+                                }
+                                .setNegativeButton("Отмена", null)
+                                .show()
+                        }
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Открыть Termux"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Подтвердить запуск Termux")
+                    .setMessage("VIRUS откроет приложение Termux. Команды пока не запускаются: для безопасного выполнения нужен отдельный настроенный мост Termux:Tasker с проверкой каждой команды.")
+                    .setPositiveButton("Открыть") { _, _ ->
+                        val launch = packageManager.getLaunchIntentForPackage("com.termux")
+                        if (launch != null) startActivity(launch) else showMessage("Termux не установлен.")
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+        })
+        toolsPanel.addView(label(
+            "ADB/Shizuku: требуется отдельная установка и настройка Shizuku; прямой привилегированный доступ не включён.\\nМастерская кода: редактор и изолированное выполнение ещё не подключены — произвольный код пока не запускается.",
+            12, secondaryText, false
+        ))
+        content.addView(toolsPanel)
         content.addView(space(14))
         content.addView(panel(
             "Безопасность данных",
@@ -209,6 +284,36 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshProviderStatus()
+    }
+
+    @Deprecated("Uses the platform document picker result for broad API compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_READ_FILE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            AlertDialog.Builder(this)
+                .setTitle("Подтвердить чтение выбранного файла")
+                .setMessage("VIRUS прочитает содержимое выбранного файла. Продолжить?")
+                .setPositiveButton("Прочитать") { _, _ ->
+                    aiExecutor.execute {
+                        val content = try {
+                            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(12000) }
+                                ?: "Не удалось открыть файл."
+                        } catch (error: Exception) {
+                            "Ошибка чтения: ${error.message ?: "неизвестная ошибка"}"
+                        }
+                        runOnUiThread {
+                            AlertDialog.Builder(this)
+                                .setTitle("Результат чтения файла")
+                                .setMessage(content)
+                                .setPositiveButton("Закрыть", null)
+                                .show()
+                        }
+                    }
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }
     }
 
     override fun onDestroy() {
