@@ -90,6 +90,64 @@ class AutonomousTaskEngine(
         return run(taskId)
     }
 
+    /**
+     * Completes the exact step that was paused for a user decision.
+     * The caller must execute the approved operation only after the UI confirmation
+     * and pass its observed result here. A denial never resumes the remaining plan.
+     */
+    fun resolveApproval(
+        taskId: String,
+        approved: Boolean,
+        executionResult: StepExecutionResult? = null
+    ): AutonomousTask {
+        var task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
+        require(task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) {
+            "Задача не ожидает подтверждения."
+        }
+        val index = task.currentStep
+        require(index in task.steps.indices) { "Не найден шаг, ожидающий подтверждения." }
+        val step = task.steps[index]
+        require(step.status == AutonomousStepStatus.PENDING) {
+            "Шаг находится в неожиданном состоянии."
+        }
+
+        if (!approved) {
+            val rejected = step.copy(
+                status = AutonomousStepStatus.SKIPPED,
+                lastResult = "Пользователь отклонил операцию."
+            )
+            return finish(
+                task.withStep(index, rejected),
+                AutonomousTaskStatus.CANCELLED,
+                "Задача остановлена: пользователь отклонил требующую подтверждения операцию."
+            )
+        }
+
+        val observed = requireNotNull(executionResult) {
+            "После подтверждения необходимо передать фактический результат операции."
+        }
+        if (!observed.success) {
+            val failed = step.copy(status = AutonomousStepStatus.FAILED, lastResult = observed.message)
+            return finish(
+                task.withStep(index, failed),
+                AutonomousTaskStatus.FAILED,
+                "Подтверждённая операция не выполнена: ${observed.message}"
+            )
+        }
+
+        task = task.withStep(
+            index,
+            step.copy(status = AutonomousStepStatus.SUCCEEDED, lastResult = observed.message)
+        ).copy(
+            currentStep = index + 1,
+            status = AutonomousTaskStatus.RUNNING,
+            updatedAtMillis = clock(),
+            finalReport = null
+        )
+        store.save(task)
+        return run(taskId)
+    }
+
     fun cancel(taskId: String): AutonomousTask {
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
         if (task.status in terminalStatuses) return task
