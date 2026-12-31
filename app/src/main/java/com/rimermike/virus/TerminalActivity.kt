@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -145,7 +146,16 @@ internal class TerminalCommandRunner(private val workingDirectory: File) {
                 process.destroyForcibly()
                 "Ошибка: превышено ограничение времени (5 секунд)."
             } else {
-                val bytes = process.inputStream.use { it.readNBytes(16_384) }
+                val bytes = process.inputStream.use { input ->
+                    val captured = ByteArrayOutputStream(16_384)
+                    val buffer = ByteArray(4_096)
+                    while (captured.size() < 16_384) {
+                        val count = input.read(buffer, 0, minOf(buffer.size, 16_384 - captured.size()))
+                        if (count <= 0) break
+                        captured.write(buffer, 0, count)
+                    }
+                    captured.toByteArray()
+                }
                 val text = String(bytes, Charsets.UTF_8).trim()
                 if (text.isBlank()) "(пустой вывод)" else text + if (bytes.size >= 16_384) "\n…вывод обрезан…" else ""
             }
