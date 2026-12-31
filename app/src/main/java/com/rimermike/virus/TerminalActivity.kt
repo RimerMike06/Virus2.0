@@ -36,13 +36,13 @@ class TerminalActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "VIRUS / TERMINAL"
             textSize = 19f
-            setTextColor(foreground)
+            setTextColor(this@TerminalActivity.foreground)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
             text = "Изолированная среда приложения • команды help"
             textSize = 12f
-            setTextColor(muted)
+            setTextColor(this@TerminalActivity.muted)
         })
         scroll = ScrollView(this)
         output = TextView(this).apply {
@@ -61,7 +61,7 @@ class TerminalActivity : Activity() {
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.MONOSPACE
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_DONE
             setBackgroundColor(Color.rgb(28, 38, 51))
             setPadding(dp(10), 0, dp(10), 0)
