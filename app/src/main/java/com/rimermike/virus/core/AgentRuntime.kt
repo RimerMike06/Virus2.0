@@ -1,5 +1,7 @@
 package com.rimermike.virus.core
 
+import java.util.Locale
+
 /**
  * Central orchestration boundary for VIRUS. User intent is parsed here before any
  * tool is called. Tool implementations remain isolated behind AssistantToolRegistry.
@@ -32,11 +34,20 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         )
     }
 
+    /**
+     * Only a command introduced by an explicit supported prefix is executable.
+     * Incidental mentions of terminals or requests to inspect the phone are not commands.
+     */
     private fun extractTerminalCommand(text: String): String? {
-        val match = Regex(
-            "^(?:выполни команду(?: в терминале)?|терминал)\\s*[:：]\\s*(.+)$",
-            RegexOption.IGNORE_CASE
-        ).matchEntire(text.trim()) ?: return null
-        return match.groupValues[1].trim().takeIf { it.isNotBlank() }
+        val normalized = text.trim()
+        val lower = normalized.lowercase(Locale.ROOT)
+        val prefixes = listOf(
+            "выполни команду в терминале:",
+            "выполни команду:",
+            "терминал:"
+        )
+        val prefix = prefixes.firstOrNull { lower.startsWith(it) } ?: return null
+        return normalized.substring(prefix.length).trim()
+            .takeIf { it.isNotEmpty() }
     }
 }
