@@ -22,14 +22,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlin {
-        jvmToolchain(17)
-    }
-
     lint {
         abortOnError = true
         checkReleaseBuilds = true
     }
+}
+
+kotlin {
+    jvmToolchain(17)
 }
 
 dependencies {
