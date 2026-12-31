@@ -4,7 +4,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-data class AssistantToolDescriptor(val id: String, val description: String, val risk: ActionRisk)
+data class AssistantToolDescriptor(val id: String, val description: String, val risk: ActionRisk, val deletionTargetArgument: String? = null)
 data class ToolExecutionContext(val explicitlyConfirmed: Boolean = true)
 data class ToolExecutionResult(val success: Boolean, val message: String)
 
@@ -56,7 +56,8 @@ class PermissionGate(private val ttlMillis: Long = 60_000L, private val clock: (
 
 /** All registered tools, including read-only tools, require a one-use UI approval. */
 class AssistantToolRegistry(
-    private val permissionGate: PermissionGate = PermissionGate()
+    private val permissionGate: PermissionGate = PermissionGate(),
+    private val deletionPermissionStore: DeletionPermissionStore? = null
 ) {
     private val tools = ConcurrentHashMap<String, AssistantTool>()
 
@@ -73,13 +74,38 @@ class AssistantToolRegistry(
     fun approve(id: String, arguments: Map<String, String>): ToolApproval? =
         if (tools.containsKey(id)) permissionGate.approve(id, arguments) else null
 
+    /** Call only from an explicit user-confirmation callback for the exact deletion target. */
+    fun grantDeletionPermission(id: String, arguments: Map<String, String>): Boolean {
+        val tool = tools[id] ?: return false
+        val targetArgument = tool.descriptor.deletionTargetArgument ?: return false
+        val targetId = arguments[targetArgument]?.takeIf { it.isNotBlank() } ?: return false
+        val store = deletionPermissionStore ?: return false
+        store.grant(id, targetId)
+        return true
+    }
+
+    fun revokeDeletionPermission(id: String, targetId: String) {
+        deletionPermissionStore?.revoke(id, targetId)
+    }
+
+    fun deletionPermissions(): List<DeletionPermission> = deletionPermissionStore?.list().orEmpty()
+
     fun execute(
         id: String,
         arguments: Map<String, String>,
         approval: ToolApproval?
     ): ToolExecutionResult {
         val tool = tools[id] ?: return ToolExecutionResult(false, "Инструмент не найден: $id")
-        if (!permissionGate.consume(approval, id, arguments)) {
+        val targetArgument = tool.descriptor.deletionTargetArgument
+        val authorized = if (targetArgument != null) {
+            val targetId = arguments[targetArgument]?.takeIf { it.isNotBlank() }
+                ?: return ToolExecutionResult(false, "Не указан точный объект удаления.")
+            deletionPermissionStore?.isGranted(id, targetId) == true ||
+                permissionGate.consume(approval, id, arguments)
+        } else {
+            permissionGate.consume(approval, id, arguments)
+        }
+        if (!authorized) {
             return ToolExecutionResult(false, "Нет действующего подтверждения для этой операции.")
         }
         return try { tool.execute(arguments, ToolExecutionContext()) }

@@ -19,6 +19,7 @@ import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AssistantToolRegistry
+import com.rimermike.virus.security.SharedPreferencesDeletionPermissionStore
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -33,7 +34,8 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
-    private val toolRegistry by lazy { AssistantToolRegistry().apply { register(AndroidDiagnosticsTool(applicationContext)) } }
+    private val deletionPermissionStore by lazy { SharedPreferencesDeletionPermissionStore(applicationContext) }
+    private val toolRegistry by lazy { AssistantToolRegistry(deletionPermissionStore = deletionPermissionStore).apply { register(AndroidDiagnosticsTool(applicationContext)) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -272,6 +274,11 @@ class MainActivity : Activity() {
             "Безопасность данных",
             "VIRUS не должен удалять файлы, приложения или другие данные без явного подтверждения пользователя."
         ))
+        content.addView(space(8))
+        content.addView(Button(this).apply {
+            text = "Хранилище разрешений на удаление"
+            setOnClickListener { showDeletionPermissions() }
+        })
         content.addView(space(24))
         content.addView(label(
             "Это экспериментальная платформа. Функции подключаются и проверяются поэтапно.",
@@ -319,6 +326,35 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         aiExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun showDeletionPermissions() {
+        val permissions = toolRegistry.deletionPermissions()
+        if (permissions.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Разрешения на удаление")
+                .setMessage("Постоянных разрешений пока нет. Они появятся здесь, когда будет подключён инструмент удаления и ты явно разрешишь ему работу с конкретным объектом. Общих разрешений на удаление нет.")
+                .setPositiveButton("Закрыть", null)
+                .show()
+            return
+        }
+        val labels = permissions.map { it.toolId + "\\n" + it.targetId }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Разрешения на удаление")
+            .setItems(labels) { _, index ->
+                val permission = permissions[index]
+                AlertDialog.Builder(this)
+                    .setTitle("Отозвать разрешение?")
+                    .setMessage("Инструмент: " + permission.toolId + "\\nОбъект: " + permission.targetId + "\\nПосле отзыва это разрешение нельзя будет использовать.")
+                    .setPositiveButton("Отозвать") { _, _ ->
+                        toolRegistry.revokeDeletionPermission(permission.toolId, permission.targetId)
+                        showDeletionPermissions()
+                    }
+                    .setNegativeButton("Назад", null)
+                    .show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun showProviderSettings() {
