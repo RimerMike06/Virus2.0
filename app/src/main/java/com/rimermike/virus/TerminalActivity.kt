@@ -31,7 +31,7 @@ class TerminalActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(12))
-            setBackgroundColor(terminalBackgroundColor)
+            setBackgroundColor(Color.rgb(10, 15, 23))
         }
         root.addView(TextView(this).apply {
             text = "VIRUS / TERMINAL"
