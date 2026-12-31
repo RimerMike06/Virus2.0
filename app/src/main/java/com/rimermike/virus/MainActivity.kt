@@ -17,6 +17,9 @@ import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
+import com.rimermike.virus.core.AndroidDiagnosticsTool
+import com.rimermike.virus.core.AssistantToolRegistry
+import com.rimermike.virus.core.ToolExecutionContext
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -30,6 +33,7 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
+    private val toolRegistry by lazy { AssistantToolRegistry().apply { register(AndroidDiagnosticsTool(applicationContext)) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -167,6 +171,18 @@ class MainActivity : Activity() {
             "Инструменты и разработка",
             "Планируются Termux, работа с файлами, диагностика Android и мастерская программирования."
         ))
+        content.addView(space(8))
+        content.addView(Button(this).apply {
+            text = "Проверить устройство"
+            setOnClickListener {
+                val result = toolRegistry.execute("android.device_info", emptyMap(), ToolExecutionContext())
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(if (result.success) "Диагностика Android" else "Ошибка диагностики")
+                    .setMessage(result.message)
+                    .setPositiveButton("Закрыть", null)
+                    .show()
+            }
+        })
         content.addView(space(14))
         content.addView(panel(
             "Безопасность данных",
