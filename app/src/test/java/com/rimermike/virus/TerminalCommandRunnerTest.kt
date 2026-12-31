@@ -1,0 +1,27 @@
+package com.rimermike.virus
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class TerminalCommandRunnerTest {
+    private val runner = TerminalCommandRunner(File("/tmp/virus-terminal-test"))
+
+    @Test fun supportsSafeBuiltInCommands() {
+        assertEquals("/tmp/virus-terminal-test", runner.run("pwd"))
+        assertEquals("hello VIRUS", runner.run("echo hello VIRUS"))
+    }
+
+    @Test fun rejectsUnknownAndDestructiveCommands() {
+        assertTrue(runner.run("rm -rf files").contains("не разрешена"))
+        assertTrue(runner.run("mv a b").contains("не разрешена"))
+        assertTrue(runner.run("touch new-file").contains("не разрешена"))
+    }
+
+    @Test fun rejectsShellChainingAndRedirection() {
+        assertTrue(runner.run("pwd; rm -rf .").contains("отключены"))
+        assertTrue(runner.run("echo test > file").contains("отключены"))
+        assertTrue(runner.run("echo $(id)").contains("отключены"))
+    }
+}

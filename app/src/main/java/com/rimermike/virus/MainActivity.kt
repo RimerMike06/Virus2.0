@@ -2,6 +2,7 @@ package com.rimermike.virus
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
@@ -169,15 +170,13 @@ class MainActivity : Activity() {
         content.addView(space(14))
         content.addView(panel(
             "Инструменты и разработка",
-            "Планируются Termux, работа с файлами, диагностика Android и мастерская программирования."
+            "Встроенный терминал VIRUS, работа с файлами, диагностика Android и мастерская программирования."
         ))
         content.addView(space(8))
         content.addView(Button(this).apply {
             text = "Проверить устройство"
             setOnClickListener {
-                val toolId = "android.device_info"
-                val arguments = emptyMap<String, String>()
-                val result = toolRegistry.execute(toolId, arguments)
+                val result = toolRegistry.execute("android.device_info", emptyMap())
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle(if (result.success) "Диагностика Android" else "Ошибка диагностики")
                     .setMessage(result.message)
@@ -189,13 +188,13 @@ class MainActivity : Activity() {
         content.addView(space(14))
         val toolsPanel = panel(
             "Центр инструментов",
-            "Обычные действия выполняются без лишних вопросов. Перед удалением или заменой конкретных данных VIRUS обязан запросить отдельное подтверждение. Android ограничивает доступ приложений системной песочницей."
+            "Обычные действия выполняются без лишних вопросов. Встроенный терминал работает в песочнице VIRUS и не требует Termux. Перед удалением или заменой данных потребуется отдельное подтверждение."
         )
         toolsPanel.addView(Button(this).apply {
             text = "Выбрать файл и прочитать"
             setOnClickListener {
-                val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
                 }
                 startActivityForResult(intent, REQUEST_READ_FILE)
@@ -218,7 +217,7 @@ class MainActivity : Activity() {
                         if (uri == null || uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank()) {
                             showMessage("Укажи корректный HTTP или HTTPS адрес.")
                         } else {
-                            try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+                            try { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                             catch (_: Exception) { showMessage("Не найдено приложение для открытия адреса.") }
                         }
                     }
@@ -227,14 +226,11 @@ class MainActivity : Activity() {
             }
         })
         toolsPanel.addView(Button(this).apply {
-            text = "Открыть Termux"
-            setOnClickListener {
-                val launch = packageManager.getLaunchIntentForPackage("com.termux")
-                if (launch != null) startActivity(launch) else showMessage("Termux не установлен. Команды пока не запускаются: мост Termux:Tasker ещё не подключён.")
-            }
+            text = "Открыть встроенный терминал"
+            setOnClickListener { startActivity(Intent(this@MainActivity, TerminalActivity::class.java)) }
         })
         toolsPanel.addView(label(
-            "ADB/Shizuku: требуется отдельная установка и настройка Shizuku; прямой привилегированный доступ не включён.\\nМастерская кода: редактор и изолированное выполнение ещё не подключены — произвольный код пока не запускается.",
+            "Терминал использует ограниченный набор безопасных системных команд. Удаление, перезапись и произвольные shell-скрипты пока отключены. ADB/Shizuku и полноценная мастерская кода будут отдельными этапами.",
             12, secondaryText, false
         ))
         content.addView(toolsPanel)
@@ -258,7 +254,7 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Uses the platform document picker result for broad API compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_READ_FILE && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
@@ -416,11 +412,8 @@ class MainActivity : Activity() {
         }
 
     private fun space(height: Int) = TextView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(height)
-        )
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(height))
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
