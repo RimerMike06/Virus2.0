@@ -33,25 +33,38 @@ class AssistantCoreTest {
         assertTrue(SafetyPolicy.isAllowed(ActionRisk.DESTRUCTIVE, true))
         assertTrue(SafetyPolicy.isAllowed(ActionRisk.SAFE, false))
     }
-    @Test fun destructiveToolCannotRunWithoutExplicitConfirmation() {
+
+    @Test fun destructiveToolRequiresOneTimeApproval() {
         var executed = false
         val registry = AssistantToolRegistry()
         registry.register(object : AssistantTool {
-            override val descriptor = AssistantToolDescriptor("test.delete", "Test destructive tool", ActionRisk.DESTRUCTIVE)
-            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+            override val descriptor = AssistantToolDescriptor(
+                "test.delete", "Test destructive tool", ActionRisk.DESTRUCTIVE
+            )
+            override fun execute(
+                arguments: Map<String, String>,
+                context: ToolExecutionContext
+            ): ToolExecutionResult {
                 executed = true
                 return ToolExecutionResult(true, "done")
             }
         })
-        val denied = registry.execute("test.delete", emptyMap())
+
+        val denied = registry.execute("test.delete", emptyMap(), null)
         assertFalse(denied.success)
         assertFalse(executed)
-        val allowed = registry.execute("test.delete", emptyMap(), ToolExecutionContext(explicitlyConfirmed = true))
+
+        val approval = registry.approve("test.delete", emptyMap())
+        assertTrue(approval != null)
+        val allowed = registry.execute("test.delete", emptyMap(), approval)
         assertTrue(allowed.success)
         assertTrue(executed)
+
+        val replay = registry.execute("test.delete", emptyMap(), approval)
+        assertFalse(replay.success)
     }
 
     @Test fun unknownToolIsRejected() {
-        assertFalse(AssistantToolRegistry().execute("missing", emptyMap()).success)
+        assertFalse(AssistantToolRegistry().execute("missing", emptyMap(), null).success)
     }
 }
