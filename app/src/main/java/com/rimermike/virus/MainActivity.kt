@@ -34,7 +34,10 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
-    private val toolRegistry by lazy { AssistantToolRegistry().apply {\n        register(AndroidDiagnosticsTool(applicationContext))\n        register(TerminalAssistantTool(filesDir))\n    } }
+    private val toolRegistry by lazy { AssistantToolRegistry().apply {
+        register(AndroidDiagnosticsTool(applicationContext))
+        register(TerminalAssistantTool(filesDir))
+    } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
