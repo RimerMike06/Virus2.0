@@ -15,9 +15,9 @@ import java.io.File
 import java.util.concurrent.Executors
 
 class TerminalActivity : Activity() {
-    private val background = Color.rgb(10, 15, 23)
-    private val foreground = Color.rgb(188, 235, 202)
-    private val muted = Color.rgb(139, 158, 177)
+    private val terminalBackgroundColor = Color.rgb(10, 15, 23)
+    private val terminalForegroundColor = Color.rgb(188, 235, 202)
+    private val terminalMutedColor = Color.rgb(139, 158, 177)
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var output: TextView
     private lateinit var command: EditText
@@ -25,30 +25,30 @@ class TerminalActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = background
-        window.navigationBarColor = background
+        window.statusBarColor = terminalBackgroundColor
+        window.navigationBarColor = terminalBackgroundColor
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(12))
-            setBackgroundColor(background)
+            setBackgroundColor(terminalBackgroundColor)
         }
         root.addView(TextView(this).apply {
             text = "VIRUS / TERMINAL"
             textSize = 19f
-            setTextColor(this@TerminalActivity.foreground)
+            setTextColor(terminalForegroundColor)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
             text = "Изолированная среда приложения • команды help"
             textSize = 12f
-            setTextColor(this@TerminalActivity.muted)
+            setTextColor(terminalMutedColor)
         })
         scroll = ScrollView(this)
         output = TextView(this).apply {
             textSize = 13f
             typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(foreground)
+            setTextColor(terminalForegroundColor)
             setPadding(dp(8), dp(12), dp(8), dp(12))
             text = "VIRUS terminal ready.\nРабочая папка: ${filesDir.absolutePath}\nВведите help для списка команд.\n\n$ "
         }
@@ -58,7 +58,7 @@ class TerminalActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         command = EditText(this).apply {
             hint = "Введите команду"
-            setHintTextColor(muted)
+            setHintTextColor(terminalMutedColor)
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.MONOSPACE
             setSingleLine(true)
