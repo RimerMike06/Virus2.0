@@ -26,7 +26,8 @@ class AgentRuntimeTest {
     @Test fun doesNotExecuteImplicitOrUnrelatedRequests() {
         val tool = RecordingTool()
         val runtime = AgentRuntime(AssistantToolRegistry().apply { register(tool) })
-        assertEquals(AgentStage.NO_TOOL_REQUEST, runtime.handleExplicitRequest("Проверь телефон"))
+        val result = runtime.handleExplicitRequest("Проверь телефон")
+        assertEquals(AgentStage.NO_TOOL_REQUEST, result.stage)
         assertNull(tool.received)
     }
 
