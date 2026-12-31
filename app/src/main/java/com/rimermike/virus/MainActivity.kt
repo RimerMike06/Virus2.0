@@ -34,7 +34,7 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
-    private val toolRegistry by lazy { AssistantToolRegistry().apply { register(AndroidDiagnosticsTool(applicationContext)) } }
+    private val toolRegistry by lazy { AssistantToolRegistry().apply {\n        register(AndroidDiagnosticsTool(applicationContext))\n        register(TerminalAssistantTool(filesDir))\n    } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,7 +92,7 @@ class MainActivity : Activity() {
                     answer.text = "VIRUS подключается к ИИ…"
                     aiExecutor.execute {
                         val result = try {
-                            val reply = assistant.reply(prompt)
+                            val reply = assistant.reply(prompt, toolRegistry)
                             val transcript = reply.conversation.joinToString("\n\n") { item ->
                                 (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content
                             }
