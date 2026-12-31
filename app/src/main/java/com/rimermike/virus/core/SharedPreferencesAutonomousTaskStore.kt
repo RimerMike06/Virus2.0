@@ -6,11 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Durable Android implementation of [AutonomousTaskStore].
- *
- * Every checkpoint is committed synchronously before the runtime advances, so a
- * process death cannot silently discard the last completed step. This store does
- * not execute tools and does not grant destructive-operation approval.
+ * Legacy importer source. Room is the primary store; this class is retained
+ * temporarily so existing task checkpoints can be migrated without data loss.
  */
 class SharedPreferencesAutonomousTaskStore(
     context: Context,
@@ -25,8 +22,7 @@ class SharedPreferencesAutonomousTaskStore(
         require(task.steps.isNotEmpty() && task.steps.size <= MAX_STEPS) {
             "Task must contain between 1 and $MAX_STEPS steps."
         }
-        val serialized = encode(task).toString()
-        check(preferences.edit().putString(taskKey(task.id), serialized).commit()) {
+        check(preferences.edit().putString(taskKey(task.id), encode(task).toString()).commit()) {
             "Не удалось сохранить контрольную точку задачи."
         }
     }
@@ -34,25 +30,19 @@ class SharedPreferencesAutonomousTaskStore(
     override fun get(taskId: String): AutonomousTask? {
         if (taskId.isBlank()) return null
         val serialized = preferences.getString(taskKey(taskId), null) ?: return null
-        return try {
-            decode(JSONObject(serialized))
-        } catch (error: Exception) {
-            throw IllegalStateException("Не удалось прочитать сохранённую задачу $taskId.", error)
-        }
+        return decode(JSONObject(serialized))
     }
 
-    override fun pending(): List<AutonomousTask> =
-        preferences.all.entries
-            .asSequence()
+    override fun pending(): List<AutonomousTask> = allTasks()
+        .filter { it.status in ACTIVE_STATUSES }
+        .sortedBy { it.createdAtMillis }
+
+    fun allTasks(): List<AutonomousTask> =
+        preferences.all.entries.asSequence()
             .filter { it.key.startsWith(TASK_PREFIX) && it.value is String }
             .mapNotNull { entry ->
-                try {
-                    decode(JSONObject(entry.value as String))
-                } catch (_: Exception) {
-                    null
-                }
+                runCatching { decode(JSONObject(entry.value as String)) }.getOrNull()
             }
-            .filter { it.status in ACTIVE_STATUSES }
             .sortedBy { it.createdAtMillis }
             .toList()
 
