@@ -7,7 +7,8 @@ package com.rimermike.virus.core
  * This first runtime deliberately supports only explicit, read-only terminal requests.
  * Future planners, memory, voice and code-workshop modules attach through this boundary.
  */
-enum class AgentMode { ASSISTANT, EXECUTOR, DEVELOPER, RESEARCHER }
+/** One unified agent; assistant, execution, development and research are capabilities, not separate modes. */
+enum class AgentMode { UNIFIED }
 
 enum class AgentStage { RECEIVED, TOOL_EXECUTED, TOOL_REJECTED, NO_TOOL_REQUEST }
 
