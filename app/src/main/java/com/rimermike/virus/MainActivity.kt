@@ -16,6 +16,7 @@ import com.rimermike.virus.security.ApiCredentialStore
 import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.ChatMemoryStore
+import com.rimermike.virus.ai.TaskPlanner
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -26,7 +27,9 @@ class MainActivity : Activity() {
     private lateinit var providerStatus: TextView
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val aiExecutor = Executors.newSingleThreadExecutor()
-    private val assistant by lazy { AiAssistantEngine(AiProviderClient(credentials), ChatMemoryStore(applicationContext)) }
+    private val providerClient by lazy { AiProviderClient(credentials) }
+    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
+    private val taskPlanner by lazy { TaskPlanner(providerClient) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,6 +107,39 @@ class MainActivity : Activity() {
         chatPanel.addView(space(8))
         chatPanel.addView(promptInput)
         chatPanel.addView(sendButton)
+        chatPanel.addView(Button(this).apply {
+            text = "Составить план задачи"
+            setOnClickListener {
+                val task = promptInput.text?.toString()?.trim().orEmpty()
+                if (task.isBlank()) {
+                    showMessage("Напиши задачу, для которой нужен план.")
+                } else {
+                    isEnabled = false
+                    text = "Составляю план…"
+                    aiExecutor.execute {
+                        val result = try {
+                            val plan = taskPlanner.createPlan(task)
+                            buildString {
+                                append(plan.title)
+                                plan.steps.forEachIndexed { index, step -> append("\n\n").append(index + 1).append(". ").append(step) }
+                                if (plan.cautions.isNotEmpty()) {
+                                    append("\n\nВажно:")
+                                    plan.cautions.forEach { append("\n• ").append(it) }
+                                }
+                                append("\n\nЭто план, действия ещё не выполнялись.")
+                            }
+                        } catch (error: Exception) {
+                            "Не удалось составить план: " + (error.message ?: "неизвестная ошибка")
+                        }
+                        runOnUiThread {
+                            AlertDialog.Builder(this@MainActivity).setTitle("План VIRUS").setMessage(result).setPositiveButton("Закрыть", null).show()
+                            isEnabled = true
+                            text = "Составить план задачи"
+                        }
+                    }
+                }
+            }
+        })
         chatPanel.addView(Button(this).apply {
             text = "Очистить историю диалога"
             setOnClickListener {
