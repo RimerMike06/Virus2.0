@@ -1,0 +1,174 @@
+package com.rimermike.virus.core
+
+import java.util.UUID
+
+enum class AutonomousTaskStatus { QUEUED, RUNNING, WAITING_FOR_APPROVAL, COMPLETED, FAILED, CANCELLED }
+enum class AutonomousStepStatus { PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED }
+
+data class AutonomousStep(
+    val id: String = UUID.randomUUID().toString(),
+    val instruction: String,
+    val status: AutonomousStepStatus = AutonomousStepStatus.PENDING,
+    val attempts: Int = 0,
+    val lastResult: String? = null
+)
+
+data class AutonomousTask(
+    val id: String = UUID.randomUUID().toString(),
+    val goal: String,
+    val successCriteria: String,
+    val steps: List<AutonomousStep>,
+    val status: AutonomousTaskStatus = AutonomousTaskStatus.QUEUED,
+    val currentStep: Int = 0,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long = createdAtMillis,
+    val finalReport: String? = null
+)
+
+data class StepExecutionResult(
+    val success: Boolean,
+    val message: String,
+    val waitingForApproval: Boolean = false,
+    val retryable: Boolean = false
+)
+
+fun interface AutonomousStepExecutor {
+    fun execute(task: AutonomousTask, step: AutonomousStep): StepExecutionResult
+}
+
+/** Persistence boundary; Android storage and tests can provide different implementations. */
+interface AutonomousTaskStore {
+    fun save(task: AutonomousTask)
+    fun get(taskId: String): AutonomousTask?
+    fun pending(): List<AutonomousTask>
+}
+
+data class AutonomousExecutionPolicy(
+    val maxSteps: Int = 12,
+    val maxAttemptsPerStep: Int = 2
+) {
+    init {
+        require(maxSteps in 1..50)
+        require(maxAttemptsPerStep in 1..5)
+    }
+}
+
+/**
+ * Local autonomous control loop. It owns sequencing, retries, checkpoints and task
+ * lifecycle; an executor performs one bounded action and returns an observed result.
+ * Destructive actions must still pass through AssistantToolRegistry's one-use approval.
+ */
+class AutonomousTaskEngine(
+    private val store: AutonomousTaskStore,
+    private val executor: AutonomousStepExecutor,
+    private val policy: AutonomousExecutionPolicy = AutonomousExecutionPolicy(),
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    fun submit(goal: String, successCriteria: String, steps: List<String>): AutonomousTask {
+        require(goal.isNotBlank()) { "Цель задачи не может быть пустой." }
+        require(successCriteria.isNotBlank()) { "Нужно определить критерий успеха." }
+        require(steps.isNotEmpty() && steps.size <= policy.maxSteps) { "Недопустимое количество шагов." }
+        val now = clock()
+        val task = AutonomousTask(
+            goal = goal.trim(),
+            successCriteria = successCriteria.trim(),
+            steps = steps.map { instruction ->
+                require(instruction.isNotBlank()) { "Шаг задачи не может быть пустым." }
+                AutonomousStep(instruction = instruction.trim())
+            },
+            createdAtMillis = now,
+            updatedAtMillis = now
+        )
+        store.save(task)
+        return run(task.id)
+    }
+
+    /** Resume a saved task after app restart; completed/failed/cancelled tasks are not rerun. */
+    fun resume(taskId: String): AutonomousTask {
+        val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
+        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) return task
+        return run(taskId)
+    }
+
+    fun cancel(taskId: String): AutonomousTask {
+        val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
+        if (task.status in terminalStatuses) return task
+        return task.copy(
+            status = AutonomousTaskStatus.CANCELLED,
+            updatedAtMillis = clock(),
+            finalReport = "Задача остановлена пользователем."
+        ).also(store::save)
+    }
+
+    private fun run(taskId: String): AutonomousTask {
+        var task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
+        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) return task
+        task = task.copy(status = AutonomousTaskStatus.RUNNING, updatedAtMillis = clock())
+        store.save(task)
+
+        while (task.currentStep < task.steps.size) {
+            val index = task.currentStep
+            val step = task.steps[index]
+            if (step.status == AutonomousStepStatus.SUCCEEDED) {
+                task = task.copy(currentStep = index + 1, updatedAtMillis = clock())
+                store.save(task)
+                continue
+            }
+            if (step.attempts >= policy.maxAttemptsPerStep) {
+                return finish(task, AutonomousTaskStatus.FAILED, "Исчерпан лимит попыток на шаге: ${step.instruction}")
+            }
+
+            val runningStep = step.copy(status = AutonomousStepStatus.RUNNING, attempts = step.attempts + 1)
+            task = task.withStep(index, runningStep).copy(updatedAtMillis = clock())
+            store.save(task)
+
+            val result = try {
+                executor.execute(task, runningStep)
+            } catch (error: Exception) {
+                StepExecutionResult(false, error.message ?: error.javaClass.simpleName, retryable = true)
+            }
+
+            if (result.waitingForApproval) {
+                val waiting = runningStep.copy(status = AutonomousStepStatus.PENDING, lastResult = result.message)
+                return task.withStep(index, waiting).copy(
+                    status = AutonomousTaskStatus.WAITING_FOR_APPROVAL,
+                    updatedAtMillis = clock(),
+                    finalReport = result.message
+                ).also(store::save)
+            }
+
+            if (result.success) {
+                task = task.withStep(index, runningStep.copy(status = AutonomousStepStatus.SUCCEEDED, lastResult = result.message))
+                    .copy(currentStep = index + 1, updatedAtMillis = clock(), finalReport = null)
+                store.save(task)
+                continue
+            }
+
+            val failed = runningStep.copy(status = AutonomousStepStatus.FAILED, lastResult = result.message)
+            task = task.withStep(index, failed).copy(updatedAtMillis = clock())
+            store.save(task)
+            if (!result.retryable || failed.attempts >= policy.maxAttemptsPerStep) {
+                return finish(task, AutonomousTaskStatus.FAILED, "Шаг не выполнен: ${result.message}")
+            }
+            task = task.withStep(index, failed.copy(status = AutonomousStepStatus.PENDING))
+                .copy(updatedAtMillis = clock())
+            store.save(task)
+        }
+
+        return finish(task, AutonomousTaskStatus.COMPLETED, "Все шаги выполнены. Критерий проверки: ${task.successCriteria}")
+    }
+
+    private fun finish(task: AutonomousTask, status: AutonomousTaskStatus, report: String) =
+        task.copy(status = status, updatedAtMillis = clock(), finalReport = report).also(store::save)
+
+    private fun AutonomousTask.withStep(index: Int, step: AutonomousStep) =
+        copy(steps = steps.toMutableList().also { it[index] = step })
+
+    companion object {
+        private val terminalStatuses = setOf(
+            AutonomousTaskStatus.COMPLETED,
+            AutonomousTaskStatus.FAILED,
+            AutonomousTaskStatus.CANCELLED
+        )
+    }
+}
