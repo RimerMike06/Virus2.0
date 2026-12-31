@@ -19,7 +19,6 @@ import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AssistantToolRegistry
-import com.rimermike.virus.core.ToolExecutionContext
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -175,11 +174,21 @@ class MainActivity : Activity() {
         content.addView(Button(this).apply {
             text = "Проверить устройство"
             setOnClickListener {
-                val result = toolRegistry.execute("android.device_info", emptyMap(), ToolExecutionContext())
+                val toolId = "android.device_info"
+                val arguments = emptyMap<String, String>()
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle(if (result.success) "Диагностика Android" else "Ошибка диагностики")
-                    .setMessage(result.message)
-                    .setPositiveButton("Закрыть", null)
+                    .setTitle("Подтвердить действие VIRUS?")
+                    .setMessage("VIRUS запросит базовые сведения об устройстве: модель, версию Android и версию приложения. Личные файлы и данные приложений не читаются. Выполнить сейчас?")
+                    .setPositiveButton("Разрешить один раз") { _, _ ->
+                        val approval = toolRegistry.approve(toolId, arguments)
+                        val result = toolRegistry.execute(toolId, arguments, approval)
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(if (result.success) "Диагностика Android" else "Ошибка диагностики")
+                            .setMessage(result.message)
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                    }
+                    .setNegativeButton("Отмена", null)
                     .show()
             }
         })
