@@ -74,16 +74,27 @@ class VirusApplication : Application() {
         val text = command.trim()
         require(text.isNotBlank()) { "Голосовая команда пуста." }
         val lower = text.lowercase()
-        val requestsPlan = listOf(
-            "составь план", "создай план", "спланируй", "автономная задача",
-            "запланируй выполнение"
+        val planOnly = listOf("составь план", "создай план", "спланируй").any { lower.startsWith(it) }
+        val explicitExecution = listOf(
+            "выполни автономную задачу", "запусти автономную задачу",
+            "выполни задачу", "запусти задачу", "запланируй выполнение"
         ).any { lower.startsWith(it) }
-        if (requestsPlan) {
+
+        if (planOnly || explicitExecution) {
             val plan = TaskPlanner(provider).createPlan(text)
+            val details = buildString {
+                append("План: ").append(plan.title)
+                append(". Шагов: ").append(plan.steps.size)
+                append(". Критерий успеха: ").append(plan.successCriteria)
+                if (plan.cautions.isNotEmpty()) append(". Важные ограничения: ").append(plan.cautions.joinToString("; "))
+            }
+            if (planOnly) {
+                return details + ". План только составлен: он не сохранён и не запущен."
+            }
             val task = taskEngine.create(plan.title, plan.successCriteria, plan.steps)
             AutonomousTaskWorker.enqueue(this, task.id)
-            return "План «${plan.title}» сохранён и передан внутреннему циклу VIRUS. " +
-                "Шагов: ${plan.steps.size}. Опасные действия будут остановлены до отдельного подтверждения."
+            return details + ". Задача сохранена и поставлена в очередь WorkManager. " +
+                "Действия с побочными эффектами будут остановлены до отдельного подтверждения."
         }
         return taskAssistant.reply(text, toolRegistry).answer
     }
