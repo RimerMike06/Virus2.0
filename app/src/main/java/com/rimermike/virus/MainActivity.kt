@@ -1238,10 +1238,20 @@ class MainActivity : Activity() {
                         approved = true,
                         executionResult = com.rimermike.virus.core.StepExecutionResult(result.success, result.message)
                     )
+                    if (result.success && updated.status == com.rimermike.virus.core.AutonomousTaskStatus.QUEUED) {
+                        try {
+                            AutonomousTaskWorker.enqueue(this@MainActivity, task.id)
+                        } catch (error: Exception) {
+                            app.taskEngine.cancel(task.id)
+                            runOnUiThread { showMessage("Операция выполнена, но не удалось возобновить задачу. Задача остановлена для безопасности: ${error.message ?: error.javaClass.simpleName}") }
+                            return@execute
+                        }
+                    }
                     runOnUiThread {
                         showMessage(
-                            if (result.success) "Подтверждённое действие выполнено. Статус задачи: " + updated.status.name
-                            else "Действие не выполнено. Задача остановлена: " + result.message
+                            if (!result.success) "Действие не выполнено. Задача остановлена: " + result.message
+                            else if (updated.status == com.rimermike.virus.core.AutonomousTaskStatus.COMPLETED) "Подтверждённое действие выполнено. Задача завершена."
+                            else "Подтверждённое действие выполнено. Остальные шаги поставлены в очередь WorkManager."
                         )
                     }
                 }
