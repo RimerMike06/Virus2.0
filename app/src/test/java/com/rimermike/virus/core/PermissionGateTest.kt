@@ -20,6 +20,15 @@ class PermissionGateTest {
         assertTrue(gate.consume(approval, "android.device_info", args))
     }
 
+    @Test fun approvalDigestCannotCollideAcrossNewlineDelimitedArguments() {
+        val gate = PermissionGate()
+        val first = mapOf("a" to "x\nb=y")
+        val second = mapOf("a" to "x", "b" to "y")
+        val approval = gate.approve("tool", first)
+        assertFalse(gate.consume(approval, "tool", second))
+        assertFalse(gate.consume(approval, "tool", first))
+    }
+
     @Test fun expiredApprovalIsRejected() {
         var now = 100L
         val gate = PermissionGate(ttlMillis = 10L, clock = { now })
