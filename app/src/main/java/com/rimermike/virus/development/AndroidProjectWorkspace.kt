@@ -3,7 +3,6 @@ package com.rimermike.virus.development
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import com.rimermike.virus.security.ApiCredentialStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -153,7 +152,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         relativeDirectory: String
     ): List<ProjectEntry> {
         val tree = treeFor(workspace)
-        val parent = find(workspace, relativeDirectory, tree, allowRoot = true)
+        val parent = find(relativeDirectory, tree, allowRoot = true)
         require(isDirectory(parent)) { "Указанный путь не является папкой проекта." }
         return queryChildren(tree, parent).map { child ->
             ProjectEntry(
@@ -161,7 +160,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
                 isDirectory = child.mimeType == DocumentsContract.Document.MIME_TYPE_DIR,
                 sizeBytes = child.size,
                 modifiedAtMillis = child.modifiedAtMillis,
-                revision = child.revision
+                revision = null
             )
         }.sortedWith(compareBy<ProjectEntry> { !it.isDirectory }.thenBy { it.relativePath.lowercase() })
     }
@@ -174,7 +173,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         require(maxBytes in 1..MAX_DOCUMENT_BYTES) { "Недопустимый лимит чтения документа." }
         val tree = treeFor(workspace)
         val path = ProjectPathPolicy.normalizeRelativePath(relativePath)
-        val document = find(workspace, path, tree)
+        val document = find(path, tree)
         require(!isDirectory(document)) { "Нельзя читать папку как текстовый файл." }
         val mime = mimeType(document)
         require(isSupportedText(path, mime)) {
@@ -210,13 +209,13 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         require(bytes.size <= MAX_DOCUMENT_BYTES) { "Файл превышает лимит записи 1 МиБ." }
         require(bytes.none { it == 0.toByte() }) { "Нулевые байты в текстовых файлах запрещены." }
         val tree = treeFor(workspace)
-        val existing = findOrNull(workspace, path, tree)
+        val existing = findOrNull(path, tree)
 
         val target = if (expectedRevision == null) {
             require(existing == null) { "Файл уже существует. Обновление требует актуальной ревизии." }
             val parentPath = path.substringBeforeLast('/', "")
             val fileName = path.substringAfterLast('/')
-            val parent = find(workspace, parentPath, tree, allowRoot = true)
+            val parent = find(parentPath, tree, allowRoot = true)
             require(isDirectory(parent)) { "Родительский путь не является папкой." }
             DocumentsContract.createDocument(app.contentResolver, parent, mimeFor(path), fileName)
                 ?: throw IllegalStateException("Android не создал файл.")
@@ -251,7 +250,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         val name = path.substringAfterLast('/')
         val parent = find(workspace, parentPath, tree, allowRoot = true)
         require(isDirectory(parent)) { "Родительский путь не является папкой." }
-        val created = DocumentsContract.createDocument(
+        DocumentsContract.createDocument(
             app.contentResolver,
             parent,
             DocumentsContract.Document.MIME_TYPE_DIR,
@@ -268,7 +267,6 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         val mimeType: String,
         val size: Long?,
         val modifiedAtMillis: Long?,
-        val revision: String?
     )
 
     private fun treeFor(workspace: ProjectWorkspace): Uri {
@@ -290,7 +288,6 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
 
     private fun find(
-        workspace: ProjectWorkspace,
         relativePath: String,
         tree: Uri,
         allowRoot: Boolean = false
@@ -309,7 +306,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         return current
     }
 
-    private fun findOrNull(workspace: ProjectWorkspace, relativePath: String, tree: Uri): Uri? {
+    private fun findOrNull(relativePath: String, tree: Uri): Uri? {
         val normalized = ProjectPathPolicy.normalizeRelativePath(relativePath)
         var current = rootDocument(tree)
         for (segment in normalized.split('/')) {
@@ -353,7 +350,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
                 val size = if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) cursor.getLong(sizeColumn).takeIf { it >= 0L } else null
                 val modified = if (modifiedColumn >= 0 && !cursor.isNull(modifiedColumn)) cursor.getLong(modifiedColumn).takeIf { it > 0L } else null
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                result += ChildMetadata(uri, name, mime, size, modified, null)
+                result += ChildMetadata(uri, name, mime, size, modified)
             }
         } ?: throw IllegalStateException("Поставщик документов не вернул содержимое папки.")
         return result
