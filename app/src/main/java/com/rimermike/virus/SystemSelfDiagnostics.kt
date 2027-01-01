@@ -15,8 +15,9 @@ data class SelfDiagnosticArchive(
     val summary: String,
     val passed: Int,
     val failed: Int,
-    val skipped: Int
-)
+    val skipped: Int,
+    val manual: Int
+
 
 /**
  * Runs only explicitly enumerated read-only probes. It never invokes app launch,
@@ -46,14 +47,42 @@ object SystemSelfDiagnostics {
             Probe("android.sound_mode", label = "Ringer mode read"),
             Probe("android.notifications", mapOf("action" to "get"), "Notification permission"),
             Probe("android.dnd", mapOf("mode" to "get"), "Do Not Disturb state"),
-            Probe("terminal.read_only", mapOf("command" to "pwd"), "Terminal sandbox"),
-            Probe("terminal.read_only", mapOf("command" to "uname"), "Terminal system command")
+            Probe("terminal.read_only", mapOf("command" to "pwd"), "Terminal sandbox")
+        ).associateBy { it.id }
+
+        val manualReasons = mapOf(
+            "android.file_read" to "Reads user-selected document contents; requires a user-selected test file.",
+            "android.file_write" to "Writes a document; requires a disposable test document and explicit confirmation.",
+            "android.file_delete" to "Deletes a document; requires a disposable test document and explicit confirmation.",
+            "android.file_list" to "Reads names and metadata from the user's selected storage workspace.",
+            "android.folder_create" to "Creates a folder in user storage; requires a disposable test location and confirmation.",
+            "android.file_rename" to "Renames an object in user storage; requires a disposable test object and confirmation.",
+            "android.file_copy" to "Copies user data; requires a disposable test object and confirmation.",
+            "android.file_move" to "Moves user data; requires a disposable test object and confirmation.",
+            "android.file_search" to "Searches user storage names; requires a user-selected workspace and target.",
+            "android.file_batch_delete" to "Deletes user-selected objects; requires explicit object-specific confirmation.",
+            "android.clipboard_read" to "Would read private clipboard contents.",
+            "android.clipboard_write" to "Would replace the user's clipboard contents.",
+            "android.share_text" to "Would open the Android sharing interface.",
+            "android.share_file" to "Would open the Android sharing interface for a user document.",
+            "android.app_list" to "Would enumerate installed applications and expose personal app inventory.",
+            "android.app_launch" to "Would launch another application.",
+            "android.settings" to "Would open a system settings screen.",
+            "android.app_details" to "Would open another application's system details screen.",
+            "android.app_install" to "Would open the package installer for an APK.",
+            "android.app_uninstall" to "Would open the package uninstaller.",
+            "network.browser" to "Would open an external URL in the browser.",
+            "network.http_get" to "Would send a request to an external server.",
+            "network.api_get" to "Would send a request to an external API.",
+            "network.download" to "Would access the network and create a file in app storage.",
+            "network.upload" to "Would transmit a user-selected file to an external server."
         )
 
         val lines = mutableListOf<String>()
         var passed = 0
         var failed = 0
         var skipped = 0
+        var manual = 0
         lines += "VIRUS 2.0 — FULL SELF-DIAGNOSTICS"
         lines += "Started: ${Date(started)}"
         lines += "Device: ${Build.MANUFACTURER} ${Build.MODEL}"
@@ -61,11 +90,22 @@ object SystemSelfDiagnostics {
         lines += "Package: ${context.packageName}"
         lines += ""
 
-        probes.forEach { probe ->
-            val descriptor = descriptors[probe.id]
-            if (descriptor == null) {
+        probes.values.forEach { probe ->
+            if (probe.id !in descriptors) {
                 skipped++
-                lines += "[SKIPPED] ${probe.label} (${probe.id}): tool is not registered"
+                lines += "[SKIPPED] \${probe.label} (\${probe.id}): tool is not registered"
+                lines += ""
+            }
+        }
+
+        descriptors.values.sortedBy { it.id }.forEach { descriptor ->
+            val probe = probes[descriptor.id]
+            if (probe == null) {
+                manual++
+                val reason = manualReasons[descriptor.id]
+                    ?: "No approved side-effect-free automated probe is defined for this tool."
+                lines += "[MANUAL] \${descriptor.id} | risk=\${descriptor.risk}"
+                lines += reason
             } else {
                 val result = try {
                     registry.execute(probe.id, probe.args)
@@ -73,16 +113,20 @@ object SystemSelfDiagnostics {
                     com.rimermike.virus.core.ToolExecutionResult(false, e.message ?: e.javaClass.simpleName)
                 }
                 if (result.success) passed++ else failed++
-                lines += "[${if (result.success) "PASS" else "FAIL"}] ${probe.label} (${probe.id})"
+                lines += "[\${if (result.success) "PASS" else "FAIL"}] \${probe.label} (\${probe.id})"
                 lines += result.message
             }
             lines += ""
         }
 
         val inventory = descriptors.values.sortedBy { it.id }.joinToString("\n") {
-            "${it.id} | risk=${it.risk} | ${it.description}"
+            val status = if (it.id in probes) "AUTOMATED_READ_ONLY" else "MANUAL"
+            "${it.id} | risk=${it.risk} | diagnostic=$status | ${it.description}"
         }
         val excluded = listOf(
+            "Manual tests are registered tools deliberately not invoked automatically.",
+            "They require user-selected targets, can reveal personal data, open another app, access the network, or cause side effects.",
+            "",
             "Not executed for safety/privacy:",
             "• File read/write/delete/copy/move/search against user-selected storage",
             "• App launch, install, uninstall, and opening system settings",
@@ -95,7 +139,7 @@ object SystemSelfDiagnostics {
             "A FAIL can mean an unsupported Android API, missing permission, or unavailable system service; inspect the detailed message."
         ).joinToString("\n")
 
-        val summary = "Проверка завершена. Успешно: $passed; ошибок: $failed; пропущено: $skipped.\n\nАрхив содержит результаты безопасных проверок и перечень доступных инструментов."
+        val summary = "Проверка завершена. Успешно: $passed; ошибок: $failed; ручной тест: $manual; пропущено: $skipped.\n\nАрхив содержит результаты безопасных проверок и перечень доступных инструментов."
         val report = lines.joinToString("\n") + "\n\n" + summary
         val metadata = buildString {
             appendLine("VIRUS 2.0 self-diagnostic")
@@ -104,6 +148,7 @@ object SystemSelfDiagnostics {
             appendLine("Passed: $passed")
             appendLine("Failed: $failed")
             appendLine("Skipped: $skipped")
+            appendLine("Manual tests required: $manual")
             appendLine("Registered tools: ${descriptors.size}")
             appendLine("No API keys, chat messages, clipboard contents, or user file contents are included.")
         }
@@ -121,6 +166,6 @@ object SystemSelfDiagnostics {
             add("scope-and-limitations.txt", excluded)
             add("metadata.txt", metadata)
         }
-        return SelfDiagnosticArchive(output.toByteArray(), summary, passed, failed, skipped)
+        return SelfDiagnosticArchive(output.toByteArray(), summary, passed, failed, skipped, manual)
     }
 }
