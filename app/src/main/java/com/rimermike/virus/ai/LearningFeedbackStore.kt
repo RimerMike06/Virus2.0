@@ -1,0 +1,82 @@
+package com.rimermike.virus.ai
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+enum class LearningFeedbackKind { POSITIVE, NEGATIVE, CORRECTION, USER_LESSON }
+
+data class LearningFeedback(
+    val id: String = UUID.randomUUID().toString(),
+    val kind: LearningFeedbackKind,
+    val subject: String,
+    val details: String,
+    val createdAtMillis: Long
+)
+
+/** Stores explicit user feedback separately from validated long-term knowledge. */
+class LearningFeedbackStore(
+    context: Context,
+    private val maxEntries: Int = 300,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    private val preferences = context.applicationContext
+        .getSharedPreferences("virus_learning_feedback", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun record(kind: LearningFeedbackKind, subject: String, details: String = ""): LearningFeedback {
+        require(subject.isNotBlank()) { "Укажи, к какому ответу или правилу относится отзыв." }
+        require(subject.length <= 4_000 && details.length <= 4_000) { "Отзыв слишком длинный." }
+        val feedback = LearningFeedback(
+            kind = kind,
+            subject = subject.trim(),
+            details = details.trim(),
+            createdAtMillis = clock()
+        )
+        val entries = load().takeLast(maxEntries - 1) + feedback
+        val array = JSONArray()
+        entries.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id)
+                put("kind", item.kind.name)
+                put("subject", item.subject)
+                put("details", item.details)
+                put("createdAtMillis", item.createdAtMillis)
+            })
+        }
+        preferences.edit().putString(KEY_ENTRIES, array.toString()).apply()
+        return feedback
+    }
+
+    @Synchronized
+    fun recent(limit: Int = 50): List<LearningFeedback> = load().takeLast(limit.coerceAtLeast(0))
+
+    private fun load(): List<LearningFeedback> {
+        val raw = preferences.getString(KEY_ENTRIES, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val kind = runCatching { LearningFeedbackKind.valueOf(item.optString("kind")) }.getOrNull()
+                        ?: continue
+                    val subject = item.optString("subject").trim()
+                    if (subject.isNotBlank()) add(
+                        LearningFeedback(
+                            id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            kind = kind,
+                            subject = subject,
+                            details = item.optString("details"),
+                            createdAtMillis = item.optLong("createdAtMillis")
+                        )
+                    )
+                }
+            }.takeLast(maxEntries)
+        } catch (_: Exception) { emptyList() }
+    }
+
+    companion object {
+        private const val KEY_ENTRIES = "entries"
+    }
+}
