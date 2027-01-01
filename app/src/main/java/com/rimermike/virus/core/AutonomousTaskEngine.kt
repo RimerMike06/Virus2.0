@@ -115,9 +115,10 @@ class AutonomousTaskEngine(
     }
 
     /**
-     * Durably claims a pending approval before the side effect starts. The claim is
-     * intentionally not recoverable: after process death the result is unknown and
-     * the action must never be replayed automatically.
+     * Durably claims a pending approval before the side effect starts. After
+     * process death, tool-specific recovery may verify the exact result or retry
+     * the same approved operation only when its preconditions are still provably safe.
+     * If recovery cannot establish either outcome, the task remains unknown and paused.
      */
     @Synchronized
     fun beginApproval(taskId: String): Boolean {
