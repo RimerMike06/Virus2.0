@@ -112,7 +112,11 @@ private class AndroidSafWorkspace(context: Context) {
         )
     }
 
-    fun verifyApprovalArguments(arguments: Map<String, String>, operation: String): Uri {
+    fun verifyApprovalArguments(
+        arguments: Map<String, String>,
+        operation: String,
+        verifyIdentities: Boolean = true
+    ): Uri {
         val expectedTree = arguments["__virus_workspace_tree"]
             ?: error("Рабочая папка не была зафиксирована при подтверждении.")
         require(root()?.toString() == expectedTree) {
@@ -124,15 +128,17 @@ private class AndroidSafWorkspace(context: Context) {
         require(expectedTargets.isNotEmpty() && currentTargets.map { it.toString() } == expectedTargets) {
             "Файловый объект или папка назначения изменились после подтверждения. Ничего не выполнено; повтори запрос."
         }
-        val expectedIdentities = arguments["__virus_target_identities"]?.split('\n').orEmpty()
-            .map { encoded ->
-                runCatching {
-                    String(java.util.Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8)
-                }.getOrElse { throw IllegalStateException("Не удалось прочитать зафиксированные метаданные объекта.") }
+        if (verifyIdentities) {
+            val expectedIdentities = arguments["__virus_target_identities"]?.split('\n').orEmpty()
+                .map { encoded ->
+                    runCatching {
+                        String(java.util.Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8)
+                    }.getOrElse { throw IllegalStateException("Не удалось прочитать зафиксированные метаданные объекта.") }
+                }
+            val currentIdentities = currentTargets.map { resourceIdentity(it) }
+            require(expectedIdentities.isNotEmpty() && currentIdentities == expectedIdentities) {
+                "Метаданные файла или папки изменились после подтверждения. Ничего не выполнено; повтори запрос."
             }
-        val currentIdentities = currentTargets.map { resourceIdentity(it) }
-        require(expectedIdentities.isNotEmpty() && currentIdentities == expectedIdentities) {
-            "Метаданные файла или папки изменились после подтверждения. Ничего не выполнено; повтори запрос."
         }
         return pinnedTree
     }
@@ -142,7 +148,7 @@ private class AndroidSafWorkspace(context: Context) {
      * absence means the same previously approved operation can safely be retried.
      */
     fun recoverFolderCreate(arguments: Map<String, String>): ToolExecutionResult? = try {
-        val pinnedTree = verifyApprovalArguments(arguments, "folder_create")
+        val pinnedTree = verifyApprovalArguments(arguments, "folder_create", verifyIdentities = false)
         val parentPath = arguments["parent"].orEmpty()
         val requestedName = arguments["name"].orEmpty()
         val parent = find(parentPath, pinnedTree)
