@@ -43,7 +43,7 @@ class AndroidAppLaunchTool(context: Context) : AndroidManagementTool(context.app
     override val descriptor = AssistantToolDescriptor(
         "android.app_launch",
         "Launch an installed app by its visible name or package name.",
-        ActionRisk.SAFE
+        ActionRisk.REQUIRES_CONFIRMATION
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -70,7 +70,7 @@ class AndroidSettingsTool(context: Context) : AndroidManagementTool(context.appl
     override val descriptor = AssistantToolDescriptor(
         "android.settings",
         "Open a supported Android settings screen (Wi-Fi, Bluetooth, display, sound, battery or app settings).",
-        ActionRisk.SAFE
+        ActionRisk.REQUIRES_CONFIRMATION
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
