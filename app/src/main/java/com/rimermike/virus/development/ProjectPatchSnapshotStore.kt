@@ -134,6 +134,6 @@ class AndroidProjectPatchSnapshotStore(
         private const val DIRECTORY_NAME = "project_patch_snapshots"
         private const val SUFFIX = ".vps"
         private const val MAX_SNAPSHOT_BYTES = 1_048_576
-        private const val MAX_ENCRYPTED_BYTES = 3_200_000
+        private const val MAX_ENCRYPTED_BYTES = 8_500_000
     }
 }
