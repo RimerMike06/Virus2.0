@@ -80,7 +80,7 @@ class VirusApplication : Application() {
                         val value = jsonArgs.opt(key)
                         if (value != null && value != JSONObject.NULL) arguments[key] = value.toString()
                     }
-                    toolRegistry.recoverInterruptedExecution(toolId, arguments)?.let {
+                    toolRegistry.recoverInterruptedExecution(toolId, arguments, task.updatedAtMillis)?.let {
                         StepExecutionResult(it.success, it.message)
                     }
                 }
