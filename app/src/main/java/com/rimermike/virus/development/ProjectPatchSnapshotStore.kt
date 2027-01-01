@@ -11,7 +11,7 @@ interface ProjectPatchSnapshotStore {
     /** Saves the original content before a write; appliedRevision is initially null. */
     fun save(workspaceId: String, snapshot: ProjectPatchSnapshot): String
     /** Records the provider revision after a successful write. */
-    fun markApplied(workspaceId: String, snapshotId: String, appliedRevision: String): ProjectPatchSnapshot
+    fun markApplied(workspaceId: String, snapshotId: String, appliedRevision: String, appliedContent: String? = null): ProjectPatchSnapshot
     /** Marks a snapshot as restored while retaining its immutable history record. */
     fun markRestored(workspaceId: String, snapshotId: String, restoredRevision: String): ProjectPatchSnapshot
     fun get(workspaceId: String, snapshotId: String): ProjectPatchSnapshot?
@@ -47,12 +47,16 @@ class AndroidProjectPatchSnapshotStore(
     override fun markApplied(
         workspaceId: String,
         snapshotId: String,
-        appliedRevision: String
+        appliedRevision: String,
+        appliedContent: String?
     ): ProjectPatchSnapshot {
         require(appliedRevision.isNotBlank()) { "Applied revision must not be blank." }
         val existing = requireNotNull(get(workspaceId, snapshotId)) { "Snapshot not found." }
         require(existing.appliedRevision == null) { "Snapshot has already been finalized." }
-        val finalized = existing.copy(appliedRevision = appliedRevision)
+        require(appliedContent == null || appliedContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
+            "Applied snapshot exceeds the maximum supported size."
+        }
+        val finalized = existing.copy(appliedRevision = appliedRevision, appliedContent = appliedContent)
         writePayload(validateId(snapshotId), workspaceId, finalized)
         return finalized
     }
@@ -88,6 +92,7 @@ class AndroidProjectPatchSnapshotStore(
             relativePath = ProjectPathPolicy.normalizeRelativePath(json.getString("relativePath")),
             originalContent = json.getString("originalContent"),
             appliedRevision = json.optString("appliedRevision").takeIf { it.isNotBlank() },
+            appliedContent = json.optString("appliedContent").takeIf { it.isNotEmpty() },
             originalRevision = json.getString("originalRevision"),
             operationId = json.optString("operationId").takeIf { it.isNotBlank() } ?: snapshotLegacyId(snapshotId),
             operationKind = json.optString("operationKind").takeIf { it.isNotBlank() } ?: "LEGACY",
@@ -96,7 +101,8 @@ class AndroidProjectPatchSnapshotStore(
             restoredRevision = json.optString("restoredRevision").takeIf { it.isNotBlank() },
             operationFileCount = json.optInt("operationFileCount", 1)
         )
-        require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
+        require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES &&
+            (snapshot.appliedContent == null || snapshot.appliedContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES)) {
             "Snapshot content exceeds the supported size."
         }
         return snapshot
@@ -128,6 +134,7 @@ class AndroidProjectPatchSnapshotStore(
             .put("workspaceId", workspaceId)
             .put("relativePath", snapshot.relativePath)
             .put("originalContent", snapshot.originalContent)
+            .put("appliedContent", snapshot.appliedContent ?: "")
             .put("appliedRevision", snapshot.appliedRevision ?: "")
             .put("originalRevision", snapshot.originalRevision)
             .put("operationId", snapshot.operationId)
