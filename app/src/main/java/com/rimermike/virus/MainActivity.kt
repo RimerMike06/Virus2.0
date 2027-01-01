@@ -126,22 +126,28 @@ class MainActivity : Activity() {
                     isEnabled = false
                     text = "Составляю план…"
                     aiExecutor.execute {
-                        val result = try {
-                            val plan = taskPlanner.createPlan(task)
+                        val planned = try {
+                            taskPlanner.createPlan(task)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        val result = if (planned == null) {
+                            "Не удалось составить план. Проверь подключение и настройки ИИ-провайдера."
+                        } else {
                             buildString {
-                                append(plan.title)
-                                plan.steps.forEachIndexed { index, step -> append("\n\n").append(index + 1).append(". ").append(step) }
-                                if (plan.cautions.isNotEmpty()) {
+                                append(planned.title)
+                                append("\n\nКритерий успеха: ").append(planned.successCriteria)
+                                planned.steps.forEachIndexed { index, step -> append("\n\n").append(index + 1).append(". ").append(step) }
+                                if (planned.cautions.isNotEmpty()) {
                                     append("\n\nВажно:")
-                                    plan.cautions.forEach { append("\n• ").append(it) }
+                                    planned.cautions.forEach { append("\n• ").append(it) }
                                 }
-                                append("\n\nЭто план, действия ещё не выполнялись.")
+                                append("\n\nАвтоматически выполняются только разрешённые read-only операции. Шаги, требующие изменения данных или внешних действий, пока будут остановлены.")
+                                append("\n\nПлан ещё не выполнялся.")
                             }
-                        } catch (error: Exception) {
-                            "Не удалось составить план: " + (error.message ?: "неизвестная ошибка")
                         }
                         runOnUiThread {
-                            AlertDialog.Builder(this@MainActivity)
+                            val dialog = AlertDialog.Builder(this@MainActivity)
                                 .setTitle("План VIRUS")
                                 .setMessage(result)
                                 .setNeutralButton("Копировать текст") { _, _ ->
@@ -149,8 +155,24 @@ class MainActivity : Activity() {
                                     clipboard.setPrimaryClip(ClipData.newPlainText("План VIRUS", result))
                                     Toast.makeText(this@MainActivity, "Весь текст плана скопирован", Toast.LENGTH_SHORT).show()
                                 }
-                                .setPositiveButton("Закрыть", null)
-                                .show()
+                                .setPositiveButton(if (planned == null) "Закрыть" else "Сохранить и запустить") { _, _ ->
+                                    if (planned != null) {
+                                        try {
+                                            val saved = (application as VirusApplication).taskEngine.create(
+                                                planned.title,
+                                                planned.successCriteria,
+                                                planned.steps
+                                            )
+                                            AutonomousTaskWorker.enqueue(this@MainActivity, saved.id)
+                                            showMessage("Задача сохранена и поставлена в очередь фонового выполнения. ID: ${saved.id}")
+                                        } catch (error: Exception) {
+                                            showMessage("Не удалось запустить задачу: ${error.message ?: error.javaClass.simpleName}")
+                                        }
+                                    }
+                                }
+                                .setNegativeButton("Отмена", null)
+                                .create()
+                            dialog.show()
                             isEnabled = true
                             text = "Составить план задачи"
                         }
