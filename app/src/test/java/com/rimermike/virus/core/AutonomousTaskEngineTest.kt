@@ -14,7 +14,8 @@ class AutonomousTaskEngineTest {
         override fun pending(): List<AutonomousTask> = tasks.values.filter {
             it.status == AutonomousTaskStatus.QUEUED ||
                 it.status == AutonomousTaskStatus.RUNNING ||
-                it.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL
+                it.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL ||
+                it.status == AutonomousTaskStatus.APPROVAL_EXECUTING
         }
         override fun all(): List<AutonomousTask> = tasks.values.toList()
     }
@@ -93,6 +94,7 @@ class AutonomousTaskEngineTest {
         assertEquals(AutonomousTaskStatus.WAITING_FOR_APPROVAL, waiting.status)
         assertEquals(0, waiting.currentStep)
 
+        assertTrue(engine.beginApproval(waiting.id))
         val checkpoint = engine.resolveApproval(
             waiting.id,
             approved = true,
@@ -109,6 +111,27 @@ class AutonomousTaskEngineTest {
         assertEquals(2, completed.currentStep)
         assertEquals(AutonomousStepStatus.SUCCEEDED, completed.steps[1].status)
         assertEquals(listOf("Изменить данные", "Проверить результат"), executed)
+    }
+
+    @Test
+    fun approvalClaimIsSingleUseAndSurvivesEngineRecreationWithoutReplay() {
+        val store = InMemoryStore()
+        val executorCalls = mutableListOf<String>()
+        val executor = AutonomousStepExecutor { _, step ->
+            executorCalls += step.instruction
+            StepExecutionResult(false, "Ожидается подтверждение", waitingForApproval = true)
+        }
+        val firstEngine = AutonomousTaskEngine(store, executor)
+        val waiting = firstEngine.submit("Проверить сбой", "Не повторять действие", listOf("Изменить состояние"))
+
+        assertTrue(firstEngine.beginApproval(waiting.id))
+        assertFalse(firstEngine.beginApproval(waiting.id))
+        assertEquals(AutonomousTaskStatus.APPROVAL_EXECUTING, store.get(waiting.id)?.status)
+
+        val recreatedEngine = AutonomousTaskEngine(store, executor)
+        assertEquals(AutonomousTaskStatus.APPROVAL_EXECUTING, recreatedEngine.resume(waiting.id).status)
+        assertFalse(recreatedEngine.beginApproval(waiting.id))
+        assertEquals(listOf("Изменить состояние"), executorCalls)
     }
 
     @Test
@@ -136,6 +159,7 @@ class AutonomousTaskEngineTest {
             StepExecutionResult(false, "Ожидается подтверждение", waitingForApproval = true)
         })
         val waiting = engine.submit("Требуется подтверждение", "Выполнено", listOf("Шаг"))
+        assertTrue(engine.beginApproval(waiting.id))
         engine.resolveApproval(waiting.id, approved = true)
     }
 
