@@ -159,7 +159,7 @@ private class AndroidSafWorkspace(context: Context) {
         var visited = 0
         fun walk(folder: Uri, prefix: String, depth: Int) {
             if (depth > 8 || visited >= 500 || results.size >= 100) return
-            for (child in children(folder, activeTree)) {
+            for (child in children(folder, tree)) {
                 visited++
                 val childName = name(child)
                 val path = if (prefix.isEmpty()) childName else prefix + "/" + childName
@@ -197,7 +197,7 @@ private class AndroidSafWorkspace(context: Context) {
         val targetId = DocumentsContract.getDocumentId(uri)
         fun locate(folder: Uri, depth: Int): Uri? {
             if (depth > 8) return null
-            for (child in children(folder)) {
+            for (child in children(folder, activeTree)) {
                 if (DocumentsContract.getDocumentId(child) == targetId) return folder
                 if (isDirectory(child)) locate(child, depth + 1)?.let { return it }
             }
