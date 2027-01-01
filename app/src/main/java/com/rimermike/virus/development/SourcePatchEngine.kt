@@ -43,6 +43,8 @@ data class ProjectPatchSnapshot(
     val relativePath: String,
     val originalContent: String,
     val appliedRevision: String?,
+    /** Exact content verified after apply; null for legacy or ambiguous snapshots. */
+    val appliedContent: String? = null,
     val originalRevision: String,
     val operationId: String = UUID.randomUUID().toString(),
     val operationKind: String = "SINGLE",
@@ -175,7 +177,7 @@ class SourcePatchEngine(
             expectedRevision = preview.expectedRevision
         )
         val finalized = runCatching {
-            snapshotStore.markApplied(workspace.id, snapshotId, written.revision)
+            snapshotStore.markApplied(workspace.id, snapshotId, written.revision, preview.proposedContent)
         }.getOrNull()
         return ProjectPatchApplyResult(written, snapshotId, finalized)
     }
