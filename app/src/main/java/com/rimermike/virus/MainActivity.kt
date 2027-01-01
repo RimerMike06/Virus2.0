@@ -1,6 +1,10 @@
 package com.rimermike.virus
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -40,6 +44,7 @@ import com.rimermike.virus.core.AssistantToolRegistry
 import com.rimermike.virus.core.VirusAccessibilityService
 import android.net.Uri
 import java.util.concurrent.Executors
+import java.util.Locale
 
 class MainActivity : Activity() {
     companion object {
@@ -48,7 +53,7 @@ class MainActivity : Activity() {
         private const val REQUEST_DELETE_FILE = 4104
         private const val REQUEST_SELECT_FILE_TREE = 4105
         private const val REQUEST_INSTALL_APK = 4106
-        private const val REQUEST_SAVE_DIAGNOSTICS = 4107
+        private const val REQUEST_SAVE_DIAGNOSTICS = 4107\n        private const val REQUEST_VOICE_INPUT = 4108\n        private const val REQUEST_RECORD_AUDIO = 4109\n        private const val VOICE_INPUT_VIEW_ID = 0x56495255
     }
     private var pendingTextToSave: String? = null
     private var pendingDiagnosticArchive: ByteArray? = null
@@ -56,7 +61,7 @@ class MainActivity : Activity() {
     private val panelColor = Color.rgb(25, 33, 47)
     private val primaryText = Color.rgb(240, 244, 250)
     private val secondaryText = Color.rgb(166, 180, 199)
-    private lateinit var providerStatus: TextView
+    private lateinit var providerStatus: TextView\n    private var speechOutput: TextToSpeech? = null\n    private var speechOutputReady = false
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val providerClient by lazy { AiProviderClient(credentials) }
@@ -120,8 +125,25 @@ class MainActivity : Activity() {
             }
         }
         chatPanel.addView(space(8))
-        chatPanel.addView(promptInput)
+        promptInput.id = VOICE_INPUT_VIEW_ID\n        chatPanel.addView(promptInput)
         chatPanel.addView(sendButton)
+        chatPanel.addView(Button(this).apply {
+            text = "🎙 Сказать запрос"
+            setOnClickListener { startVoiceInput(promptInput) }
+        })
+        chatPanel.addView(Button(this).apply {
+            text = "🔊 Прослушать ответ"
+            setOnClickListener {
+                val spoken = answer.text?.toString()?.trim().orEmpty()
+                if (spoken.isBlank()) {
+                    showMessage("Пока нечего озвучивать.")
+                } else if (!speechOutputReady) {
+                    showMessage("Синтез речи ещё не готов или язык не поддерживается.")
+                } else {
+                    speechOutput?.speak(spoken.take(4000), TextToSpeech.QUEUE_FLUSH, null, "virus-answer")
+                }
+            }
+        })
         chatPanel.addView(Button(this).apply {
             text = "Составить план задачи"
             setOnClickListener {
@@ -758,6 +780,64 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshProviderStatus()
+    }
+
+    override fun onDestroy() {
+        speechOutput?.stop()
+        speechOutput?.shutdown()
+        speechOutput = null
+        aiExecutor.shutdown()
+        super.onDestroy()
+    }
+
+    private fun startVoiceInput(target: EditText) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_RECORD_AUDIO)
+            return
+        }
+        launchVoiceRecognizer()
+    }
+
+    private fun launchVoiceRecognizer() {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)) {
+            showMessage("На устройстве не обнаружен микрофон.")
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Говори. После распознавания проверь текст перед отправкой.")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        }
+        try {
+            startActivityForResult(intent, REQUEST_VOICE_INPUT)
+        } catch (_: Exception) {
+            showMessage("Системный сервис распознавания речи недоступен.")
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_RECORD_AUDIO) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) launchVoiceRecognizer()
+            else showMessage("Доступ к микрофону не предоставлен.")
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_VOICE_INPUT && resultCode == RESULT_OK) {
+            val recognized = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (recognized.isNotBlank()) {
+                val input = findViewById<EditText>(VOICE_INPUT_VIEW_ID)
+                if (input != null) input.setText(recognized)
+                else showMessage("Распознанный текст: $recognized")
+            } else showMessage("Речь не распознана.")
+        }
     }
 
     private fun showMcpConnectDialog() {
