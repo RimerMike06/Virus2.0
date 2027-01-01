@@ -169,6 +169,18 @@ The autonomous task engine should eventually consume these results when deciding
 - Keep credentials out of project files, prompts, logs, and build artifacts.
 - Do not grant a build process access to VIRUS credentials or unrelated user files.
 
+## Implementation status
+
+The initial Stage 1 foundation is now present in the repository:
+
+- Project workspace domain contracts and path validation.
+- Keystore-encrypted project metadata storage.
+- Android Storage Access Framework tree provider for bounded directory listing and UTF-8 source-file reading/writing.
+- Project registration and root-directory browsing entry points in the Android tools UI.
+- Workspace services exposed from `VirusApplication`.
+
+This is a foundation, not a complete project editor. Project indexing, project-type detection, structured patching, and revision-aware change previews remain future work. Android SAF providers do not offer a portable atomic compare-and-swap for file writes; the current provider checks the revision immediately before writing and treats post-open failures as ambiguous.
+
 ## Staged implementation
 
 ### Stage 1 — Architecture and workspace foundation
