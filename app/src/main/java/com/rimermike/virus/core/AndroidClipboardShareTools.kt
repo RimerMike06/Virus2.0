@@ -103,6 +103,10 @@ class AndroidShareSelectedFileTool(context: Context) : AssistantTool {
     }
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        val allowedKeys = setOf("__virus_resource_uri", "__virus_resource_name", "__virus_resource_size", "__virus_resource_sha256")
+        if (arguments.keys.any { it !in allowedKeys }) {
+            return ToolExecutionResult(false, "Переданы неизвестные параметры отправки файла.")
+        }
         val raw = arguments["__virus_resource_uri"]
             ?: return ToolExecutionResult(false, "Файл не был зафиксирован при подготовке подтверждения. Повтори запрос.")
         val expectedHash = arguments["__virus_resource_sha256"]
