@@ -166,7 +166,7 @@ class VirusApplication : Application() {
 
         // Recover tasks persisted before a process was stopped but not yet
         // completed by WorkManager. Approval-waiting tasks remain paused.
-        taskStore.pending()
+        runCatching { taskStore.pending() }.getOrDefault(emptyList())
             .filter { it.status == com.rimermike.virus.core.AutonomousTaskStatus.QUEUED ||
                 it.status == com.rimermike.virus.core.AutonomousTaskStatus.RUNNING }
             .forEach { task ->
