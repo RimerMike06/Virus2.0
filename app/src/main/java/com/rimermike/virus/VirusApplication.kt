@@ -1,13 +1,59 @@
 package com.rimermike.virus
 
 import android.app.Application
+import com.rimermike.virus.ai.AiAssistantEngine
+import com.rimermike.virus.ai.AiProviderClient
+import com.rimermike.virus.ai.ChatMemoryStore
+import com.rimermike.virus.core.AndroidAppManagementToolPack
+import com.rimermike.virus.core.AndroidDeviceControlToolPack
+import com.rimermike.virus.core.AndroidDiagnosticsTool
+import com.rimermike.virus.core.AndroidDoNotDisturbTool
+import com.rimermike.virus.core.AndroidFileToolPack
+import com.rimermike.virus.core.AndroidManagementToolPack
+import com.rimermike.virus.core.AndroidNetworkToolPack
+import com.rimermike.virus.core.AndroidNotificationTool
+import com.rimermike.virus.core.AndroidToolPack
+import com.rimermike.virus.core.AssistantToolRegistry
+import com.rimermike.virus.core.AutonomousStepExecutor
+import com.rimermike.virus.core.AutonomousTaskEngine
 import com.rimermike.virus.core.RoomAutonomousTaskStore
 import com.rimermike.virus.core.SharedPreferencesAutonomousTaskStore
 import com.rimermike.virus.core.VirusTaskDatabase
+import com.rimermike.virus.security.ApiCredentialStore
 
 class VirusApplication : Application() {
     lateinit var taskStore: RoomAutonomousTaskStore
         private set
+
+    private val credentials by lazy { ApiCredentialStore(applicationContext) }
+    private val provider by lazy { AiProviderClient(credentials) }
+    private val taskAssistant by lazy { AiAssistantEngine(provider, ChatMemoryStore(applicationContext)) }
+
+    /** Single app-wide registry shared by chat and background task execution. */
+    val toolRegistry: AssistantToolRegistry by lazy {
+        AssistantToolRegistry().apply {
+            register(AndroidDiagnosticsTool(applicationContext))
+            AndroidToolPack.registerInto(this, applicationContext)
+            AndroidManagementToolPack.registerInto(this, applicationContext)
+            AndroidAppManagementToolPack.registerInto(this, applicationContext)
+            register(AndroidNotificationTool(applicationContext))
+            register(AndroidDoNotDisturbTool(applicationContext))
+            AndroidDeviceControlToolPack.registerInto(this, applicationContext)
+            AndroidFileToolPack.registerInto(this, applicationContext)
+            AndroidNetworkToolPack.registerInto(this, applicationContext)
+            register(TerminalAssistantTool(filesDir))
+        }
+    }
+
+    /** The engine persists checkpoints in Room and executes one planned step at a time. */
+    val taskEngine: AutonomousTaskEngine by lazy {
+        AutonomousTaskEngine(
+            store = taskStore,
+            executor = AutonomousStepExecutor { task, step ->
+                taskAssistant.executeTaskStep(task, step, toolRegistry)
+            }
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
