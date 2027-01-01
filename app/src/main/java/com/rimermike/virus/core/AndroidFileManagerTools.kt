@@ -179,9 +179,12 @@ private class AndroidSafWorkspace(context: Context) {
         when {
             matches.size > 1 -> null
             matches.size == 1 && isDirectory(matches.single()) -> {
-                val createdOrModifiedAt = lastModifiedMillis(matches.single()) ?: return null
-                if (createdOrModifiedAt < claimedAtMillis) return null
-                ToolExecutionResult(true, "Папка «${name(matches.single())}» обнаружена после подтверждения. VIRUS проверил результат и не повторял действие.")
+                val createdOrModifiedAt = lastModifiedMillis(matches.single())
+                if (createdOrModifiedAt == null || createdOrModifiedAt < claimedAtMillis) {
+                    null
+                } else {
+                    ToolExecutionResult(true, "Папка «${name(matches.single())}» обнаружена после подтверждения. VIRUS проверил результат и не повторял действие.")
+                }
             }
             matches.isNotEmpty() -> null
             else -> {
