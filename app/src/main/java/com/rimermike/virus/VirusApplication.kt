@@ -5,6 +5,7 @@ import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.SkillStore
+import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidAppManagementToolPack
 import com.rimermike.virus.core.AndroidDeviceControlToolPack
 import com.rimermike.virus.core.AndroidDiagnosticsTool
@@ -62,6 +63,29 @@ class VirusApplication : Application() {
                 taskAssistant.executeTaskStep(task, step, toolRegistry)
             }
         )
+    }
+
+    /**
+     * Entry point for commands recognized locally by the Vosk foreground service.
+     * Multi-step requests explicitly asking for a plan use TaskPlanner + the
+     * persisted AutonomousTaskEngine loop; ordinary requests use the chat engine.
+     */
+    fun processVoiceCommand(command: String): String {
+        val text = command.trim()
+        require(text.isNotBlank()) { "Голосовая команда пуста." }
+        val lower = text.lowercase()
+        val requestsPlan = listOf(
+            "составь план", "создай план", "спланируй", "автономная задача",
+            "запланируй выполнение"
+        ).any { lower.startsWith(it) }
+        if (requestsPlan) {
+            val plan = TaskPlanner(provider).createPlan(text)
+            val task = taskEngine.create(plan.title, plan.successCriteria, plan.steps)
+            AutonomousTaskWorker.enqueue(this, task.id)
+            return "План «${plan.title}» сохранён и передан внутреннему циклу VIRUS. " +
+                "Шагов: ${plan.steps.size}. Опасные действия будут остановлены до отдельного подтверждения."
+        }
+        return taskAssistant.reply(text, toolRegistry).answer
     }
 
     override fun onCreate() {
