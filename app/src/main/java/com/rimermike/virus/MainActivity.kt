@@ -66,7 +66,6 @@ class MainActivity : Activity() {
         register(AndroidDoNotDisturbTool(applicationContext))
         AndroidDeviceControlToolPack.registerInto(this, applicationContext)
         AndroidFileToolPack.registerInto(this, applicationContext)
-        AndroidFileManagerToolPack.registerInto(this, applicationContext)
         AndroidNetworkToolPack.registerInto(this, applicationContext)
         register(TerminalAssistantTool(filesDir))
     } }
