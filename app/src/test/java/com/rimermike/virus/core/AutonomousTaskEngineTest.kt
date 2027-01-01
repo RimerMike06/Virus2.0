@@ -20,6 +20,23 @@ class AutonomousTaskEngineTest {
     }
 
     @Test
+    fun createPersistsQueuedTaskWithoutExecutingSteps() {
+        val store = InMemoryStore()
+        var executions = 0
+        val engine = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            executions++
+            StepExecutionResult(true, "Выполнено")
+        })
+
+        val task = engine.create("Отложенная задача", "Шаг завершён", listOf("Проверить состояние"))
+
+        assertEquals(AutonomousTaskStatus.QUEUED, task.status)
+        assertEquals(0, executions)
+        assertEquals(task, store.get(task.id))
+        assertEquals(listOf(task), store.all())
+    }
+
+    @Test
     fun executesStepsAndPersistsCompletedState() {
         val store = InMemoryStore()
         val executed = mutableListOf<String>()
