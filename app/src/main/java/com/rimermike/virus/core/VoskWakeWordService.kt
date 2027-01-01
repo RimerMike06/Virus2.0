@@ -289,7 +289,13 @@ class VoskWakeWordService : Service(), RecognitionListener {
             processingCommand = false
             try {
                 speechService?.startListening(this)
-                updateNotification("Слушаю локально. Ключевое слово: «$wakeWord».")
+                val approvalPending = runCatching {
+                    (application as VirusApplication).pendingVoiceApproval() != null
+                }.getOrDefault(false)
+                updateNotification(
+                    if (approvalPending) "Слушаю локально. Есть действие, ожидающее подтверждения в VIRUS."
+                    else "Слушаю локально. Ключевое слово: «$wakeWord»."
+                )
             } catch (error: Exception) {
                 updateNotification("Не удалось возобновить микрофон: ${error.message ?: error.javaClass.simpleName}")
                 stopSelf()
