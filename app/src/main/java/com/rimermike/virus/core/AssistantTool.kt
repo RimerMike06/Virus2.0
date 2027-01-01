@@ -128,6 +128,38 @@ internal object ApprovalResourceFingerprint {
     fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    fun sha256(file: File): String =
-        file.inputStream().use { sha256(readBounded(it)) }
+    fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Copies a selected large resource to private storage without holding it all in RAM. */
+    fun copyBounded(input: InputStream, target: File, maxBytes: Long): Long {
+        require(maxBytes > 0) { "Resource size limit must be positive." }
+        var total = 0L
+        try {
+            target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= maxBytes) { "Файл превышает лимит $maxBytes байт." }
+                    output.write(buffer, 0, count)
+                }
+            }
+            return total
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        }
+    }
 }
