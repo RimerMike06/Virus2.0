@@ -4,7 +4,7 @@ import android.content.Context
 import com.rimermike.virus.security.ApiCredentialStore
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URI
+import java.net.URI\nimport java.net.InetAddress
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
@@ -85,7 +85,7 @@ class McpHttpClient(
         val result = response.optJSONObject("result")
             ?: throw IllegalStateException("MCP сервер не вернул результат tools/call.")
         if (result.optBoolean("isError", false)) {
-            return "MCP-инструмент сообщил об ошибке: ${extractText(result.optJSONArray("content"))}"
+            throw IllegalStateException("MCP-инструмент сообщил об ошибке: ${extractText(result.optJSONArray("content"))}")
         }
         return extractText(result.optJSONArray("content")).ifBlank { "MCP-инструмент завершился без текстового результата." }
     }
@@ -190,6 +190,10 @@ class McpHttpClient(
                 !host.startsWith("192.168.") && !host.startsWith("169.254.") &&
                 !host.startsWith("0.") && host != "::1"
             ) { "Локальные и link-local MCP адреса пока запрещены; используй публичный HTTPS endpoint." }
+            val addresses = InetAddress.getAllByName(host)
+            require(addresses.isNotEmpty() && addresses.none {
+                it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress
+            }) { "MCP endpoint разрешается в локальный или приватный IP-адрес; подключение запрещено." }
             require(raw.length <= 2048) { "MCP endpoint слишком длинный." }
             return uri.toString()
         }
