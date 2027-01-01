@@ -1,5 +1,6 @@
 package com.rimermike.virus.core
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -98,7 +99,8 @@ class AndroidSoundModeTool(context: Context) : AssistantTool {
                 "silent", "беззвучный", "без звука" -> AudioManager.RINGER_MODE_SILENT
                 else -> return ToolExecutionResult(false, "Поддерживаются режимы: обычный, вибрация, беззвучный.")
             }
-            if (mode == AudioManager.RINGER_MODE_SILENT && !audio.isNotificationPolicyAccessGranted) {
+            val notificationManager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (mode == AudioManager.RINGER_MODE_SILENT && !notificationManager.isNotificationPolicyAccessGranted) {
                 app.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return ToolExecutionResult(false, "Android открыл доступ к управлению режимом «Не беспокоить». Предоставь VIRUS доступ и повтори команду.")
             }
