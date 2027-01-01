@@ -87,6 +87,7 @@ object AndroidFileToolPack {
     fun registerInto(registry: AssistantToolRegistry, context: Context) {
         registry.register(AndroidSelectedFileTool(context))
         registry.register(AndroidCreateTextFileTool(context))
+        registry.register(AndroidDeleteSelectedFileTool(context))
     }
 }
 
@@ -123,3 +124,31 @@ class AndroidCreateTextFileTool(context: Context) : AssistantTool {
     }
 }
 
+
+
+/** Deletes only the exact SAF document URI passed after an object-specific user confirmation. */
+class AndroidDeleteSelectedFileTool(context: Context) : AssistantTool {
+    private val app = context.applicationContext
+
+    override val descriptor = AssistantToolDescriptor(
+        "android.file_delete",
+        "Delete one document explicitly selected and confirmed by the user through Android's document picker.",
+        ActionRisk.DESTRUCTIVE
+    )
+
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        if (!context.explicitlyConfirmed) {
+            return ToolExecutionResult(false, "Удаление отменено: требуется подтверждение именно этого документа.")
+        }
+        val rawUri = arguments["uri"]?.takeIf { it.isNotBlank() }
+            ?: return ToolExecutionResult(false, "Не указан документ для удаления.")
+        return try {
+            val uri = Uri.parse(rawUri)
+            val deleted = android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri)
+            if (deleted) ToolExecutionResult(true, "Выбранный документ удалён.")
+            else ToolExecutionResult(false, "Поставщик документов Android не подтвердил удаление.")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Не удалось удалить документ: ${e.message ?: e.javaClass.simpleName}. Возможно, этот источник не поддерживает удаление через SAF.")
+        }
+    }
+}
