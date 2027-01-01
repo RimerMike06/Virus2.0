@@ -1132,8 +1132,8 @@ class MainActivity : Activity() {
             if (value != null && value != JSONObject.NULL) arguments[key] = value.toString()
         }
         val descriptor = app.toolRegistry.descriptors().firstOrNull { it.id == toolId }
-        if (descriptor == null || descriptor.risk == com.rimermike.virus.core.ActionRisk.SAFE) {
-            showMessage("Инструмент не найден или не поддерживает безопасное подтверждение. Задача оставлена на паузе.")
+        if (descriptor == null || !app.toolRegistry.requiresApproval(toolId, arguments)) {
+            showMessage("Инструмент не найден или для этих параметров не требуется подтверждение. Задача оставлена на паузе.")
             return
         }
         val summary = buildString {
