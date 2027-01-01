@@ -47,7 +47,13 @@ class PermissionGate(private val ttlMillis: Long = 60_000L, private val clock: (
     }
 
     private fun digest(arguments: Map<String, String>): String {
-        val canonical = arguments.toSortedMap().entries.joinToString("\n") { "${it.key}=${it.value}" }
+        // Length-prefix each UTF-16 string to avoid delimiter/newline collisions.
+        val canonical = buildString {
+            arguments.toSortedMap().forEach { (key, value) ->
+                append(key.length).append(':').append(key)
+                append(value.length).append(':').append(value)
+            }
+        }
         return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }
