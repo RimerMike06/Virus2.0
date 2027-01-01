@@ -132,4 +132,30 @@ class PermissionGateTest {
         }
     }
 
+    @Test fun streamingResourceCopyPreservesBytesAndRejectsOversize() {
+        val target = java.io.File.createTempFile("virus-resource-test-", ".bin")
+        try {
+            val copied = ApprovalResourceFingerprint.copyBounded(
+                "immutable apk bytes".byteInputStream(), target, maxBytes = 64
+            )
+            assertEquals(19L, copied)
+            assertEquals("immutable apk bytes", target.readText())
+            assertEquals(
+                ApprovalResourceFingerprint.sha256("immutable apk bytes".toByteArray()),
+                ApprovalResourceFingerprint.sha256(target)
+            )
+
+            try {
+                ApprovalResourceFingerprint.copyBounded(
+                    "this resource is too large".byteInputStream(), target, maxBytes = 4
+                )
+                fail("Expected an oversized resource to be rejected.")
+            } catch (expected: IllegalArgumentException) {
+                assertFalse(target.exists())
+            }
+        } finally {
+            target.delete()
+        }
+    }
+
 }
