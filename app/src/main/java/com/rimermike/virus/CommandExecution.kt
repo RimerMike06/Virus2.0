@@ -13,7 +13,7 @@ internal object CommandValidator {
         require(raw.isNotBlank()) { "Пустая команда." }
         require(raw.length <= 512) { "Команда длиннее 512 символов." }
         require(raw.none { it == ';' || it == '|' || it == '&' || it == '>' || it == '<' || it == '$' || it == '`' || it == '\n' || it == '\r' }) {
-            "Shell-цепочки, перенаправления и подстановки запрещены."
+            "Shell-цепочки, перенаправления и подстановки отключены."
         }
         val tokens = tokenize(raw) ?: error("Незакрытая кавычка.")
         require(tokens.isNotEmpty()) { "Пустая команда." }
