@@ -107,7 +107,11 @@ class McpHttpClient(
             .put("id", id)
             .put("method", method)
             .put("params", params)
-        return post(payload)
+        val response = post(payload)
+        require(response.optInt("id", -1) == id) {
+            "MCP сервер вернул ответ с неожиданным JSON-RPC ID."
+        }
+        return response
     }
 
     private fun notify(method: String, params: JSONObject) {
@@ -118,6 +122,9 @@ class McpHttpClient(
     }
 
     private fun post(payload: JSONObject, expectResponse: Boolean = true): JSONObject {
+        // Re-check DNS on every request to reduce the risk of a public hostname
+        // changing to a private/local address after the initial handshake.
+        rejectPrivateResolvedAddresses()
         val connection = URL(endpoint).openConnection() as HttpsURLConnection
         try {
             connection.requestMethod = "POST"
@@ -230,15 +237,31 @@ class McpRemoteAssistantTool(
         }
         return try {
             val properties = definition.inputSchema.optJSONObject("properties") ?: JSONObject()
+            val required = definition.inputSchema.optJSONArray("required") ?: JSONArray()
+            for (index in 0 until required.length()) {
+                val key = required.optString(index)
+                require(arguments[key] != null) { "Не указан обязательный параметр MCP: $key." }
+            }
             val json = JSONObject()
             arguments.forEach { (key, value) ->
+                require(properties.has(key)) { "MCP-схема не разрешает параметр: $key." }
                 val type = properties.optJSONObject(key)?.optString("type").orEmpty()
                 val parsed: Any = when (type) {
                     "integer" -> value.toLongOrNull() ?: throw IllegalArgumentException("Параметр $key должен быть целым числом.")
-                    "number" -> value.toDoubleOrNull() ?: throw IllegalArgumentException("Параметр $key должен быть числом.")
+                    "number" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }
+                        ?: throw IllegalArgumentException("Параметр $key должен быть конечным числом.")
                     "boolean" -> value.toBooleanStrictOrNull() ?: throw IllegalArgumentException("Параметр $key должен быть true или false.")
-                    "object", "array" -> JSONObject.wrap(org.json.JSONTokener(value).nextValue())
-                    else -> value
+                    "object", "array" -> {
+                        val tokener = org.json.JSONTokener(value)
+                        val item = tokener.nextValue()
+                        require(!tokener.more()) { "Параметр $key содержит лишние данные после JSON." }
+                        require((type == "object" && item is JSONObject) || (type == "array" && item is JSONArray)) {
+                            "Параметр $key должен быть JSON-типом $type."
+                        }
+                        item
+                    }
+                    "string", "" -> value
+                    else -> throw IllegalArgumentException("MCP-схема использует неподдерживаемый тип $type для $key.")
                 }
                 json.put(key, parsed)
             }
