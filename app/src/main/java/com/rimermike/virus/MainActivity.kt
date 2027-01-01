@@ -23,6 +23,7 @@ import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.ai.SkillStore
+import com.rimermike.virus.ai.AssistantSkill
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AndroidToolPack
 import com.rimermike.virus.core.AndroidManagementToolPack
@@ -59,7 +60,7 @@ class MainActivity : Activity() {
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext)) }
-    private val taskPlanner by lazy { TaskPlanner(providerClient) }
+    private val taskPlanner by lazy { TaskPlanner(providerClient) }\n    private val skillStore by lazy { SkillStore(applicationContext) }
     private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -260,6 +261,40 @@ class MainActivity : Activity() {
             }
         })
         content.addView(accessibilityPanel)
+        content.addView(space(14))
+        val skillsPanel = panel(
+            "Навыки VIRUS",
+            "Навыки — локальные инструкции для типовых задач. Они не запускают код и не обходят разрешения или подтверждения."
+        )
+        skillsPanel.addView(Button(this).apply {
+            text = "Мои навыки"
+            setOnClickListener {
+                val skills = skillStore.all()
+                if (skills.isEmpty()) {
+                    showMessage("Пока нет пользовательских навыков.")
+                } else {
+                    val labels = skills.map { "${if (it.enabled) "●" else "○"} ${it.name} — ${it.id}" }.toTypedArray()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Навыки: выбери для включения/отключения")
+                        .setItems(labels) { _, index ->
+                            val selected = skills[index]
+                            try {
+                                skillStore.setEnabled(selected.id, !selected.enabled)
+                                showMessage("Навык «${selected.name}»: ${if (selected.enabled) "отключён" else "включён"}.")
+                            } catch (error: Exception) {
+                                showMessage("Не удалось изменить навык: ${error.message}")
+                            }
+                        }
+                        .setNegativeButton("Закрыть", null)
+                        .show()
+                }
+            }
+        })
+        skillsPanel.addView(Button(this).apply {
+            text = "Создать навык"
+            setOnClickListener { showSkillCreateDialog() }
+        })
+        content.addView(skillsPanel)
         content.addView(space(14))
         content.addView(panel(
             "Ядро VIRUS",
@@ -696,6 +731,53 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshProviderStatus()
+    }
+
+    private fun showSkillCreateDialog() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        fun field(hint: String, multiline: Boolean = false): EditText =
+            EditText(this).apply {
+                this.hint = hint
+                if (multiline) {
+                    minLines = 3
+                    maxLines = 6
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                } else {
+                    setSingleLine(true)
+                }
+                fields.addView(this)
+            }
+        val id = field("ID: например android-helper")
+        val name = field("Название навыка")
+        val description = field("Краткое назначение")
+        val triggers = field("Ключевые фразы через запятую")
+        val instructions = field("Инструкции для VIRUS", multiline = true)
+        val allowedTools = field("ID разрешённых инструментов через запятую (необязательно)")
+        AlertDialog.Builder(this)
+            .setTitle("Новый навык")
+            .setView(fields)
+            .setPositiveButton("Сохранить") { _, _ ->
+                try {
+                    val registered = toolRegistry.descriptors().map { it.id }.toSet()
+                    val skill = AssistantSkill(
+                        id = id.text.toString().trim(),
+                        name = name.text.toString().trim(),
+                        description = description.text.toString().trim(),
+                        triggers = triggers.text.toString().split(',').map { it.trim() }.filter { it.isNotBlank() },
+                        instructions = instructions.text.toString(),
+                        allowedToolIds = allowedTools.text.toString().split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+                    )
+                    skillStore.save(skill, registered)
+                    showMessage("Навык «${skill.name}» сохранён.")
+                } catch (error: Exception) {
+                    showMessage("Не удалось сохранить навык: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun runConfirmedTool(toolId: String, arguments: Map<String, String>, prompt: String) {
