@@ -29,6 +29,7 @@ class McpHttpClient(
 
     fun initialize() {
         validateEndpoint(endpoint)
+        rejectPrivateResolvedAddresses()
         val response = rpc(
             "initialize",
             JSONObject()
@@ -88,6 +89,14 @@ class McpHttpClient(
             throw IllegalStateException("MCP-инструмент сообщил об ошибке: ${extractText(result.optJSONArray("content"))}")
         }
         return extractText(result.optJSONArray("content")).ifBlank { "MCP-инструмент завершился без текстового результата." }
+    }
+
+    private fun rejectPrivateResolvedAddresses() {
+        val host = URI(endpoint).host
+        val addresses = InetAddress.getAllByName(host)
+        require(addresses.isNotEmpty() && addresses.none {
+            it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress
+        }) { "MCP endpoint разрешается в локальный или приватный IP-адрес; подключение запрещено." }
     }
 
     private fun rpc(method: String, params: JSONObject): JSONObject {
@@ -190,10 +199,6 @@ class McpHttpClient(
                 !host.startsWith("192.168.") && !host.startsWith("169.254.") &&
                 !host.startsWith("0.") && host != "::1"
             ) { "Локальные и link-local MCP адреса пока запрещены; используй публичный HTTPS endpoint." }
-            val addresses = InetAddress.getAllByName(host)
-            require(addresses.isNotEmpty() && addresses.none {
-                it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress
-            }) { "MCP endpoint разрешается в локальный или приватный IP-адрес; подключение запрещено." }
             require(raw.length <= 2048) { "MCP endpoint слишком длинный." }
             return uri.toString()
         }
