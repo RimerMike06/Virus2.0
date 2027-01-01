@@ -98,7 +98,9 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         if (settingsTarget != null) requested["android.settings"] = mapOf("section" to settingsTarget)
 
         resolveDeviceControls(lower).forEach { (id, args) -> requested[id] = args }
-        resolveAndroidDiagnostics(lower).forEach { requested[it] = emptyMap() }
+        resolveAndroidDiagnostics(lower)
+            .filterNot { it == "android.network" && settingsTarget != null }
+            .forEach { requested[it] = emptyMap() }
         if (requested.isEmpty()) return AgentRunResult(AgentStage.NO_TOOL_REQUEST)
 
         val results = requested.map { (id, args) -> id to tools.execute(id, args) }
@@ -160,7 +162,7 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
     private fun resolveAndroidDiagnostics(value: String): List<String> {
         val ids = linkedSetOf<String>()
         if (listOf("батаре", "заряд", "аккумулятор").any(value::contains)) ids += "android.battery"
-        if (listOf("оперативн", "озу", "ram", "памят").any(value::contains)) ids += "android.memory"
+        if (listOf("оперативн", "озу", "памят").any(value::contains) || Regex("(?<![a-z0-9])ram(?![a-z0-9])").containsMatchIn(value)) ids += "android.memory"
         if (listOf("накопител", "свободное место", "хранилищ", "storage").any(value::contains)) ids += "android.storage"
         if (listOf("процессор", "cpu", "ядра процессора").any(value::contains)) ids += "android.cpu"
         if (listOf("температур", "перегрев", "thermal").any(value::contains)) ids += "android.thermal"
