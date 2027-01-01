@@ -1247,6 +1247,8 @@ class MainActivity : Activity() {
                 when {
                     arguments.containsKey("__virus_workspace_tree") ->
                         "Источник: рабочая папка «${arguments["__virus_resource_source"] ?: "Android"}»\n"
+                    !arguments["__virus_resource_source"].isNullOrBlank() ->
+                        "Источник: ${arguments["__virus_resource_source"]}\n"
                     arguments.containsKey("__virus_package_name") ->
                         "Источник: установленное приложение Android\n"
                     arguments.containsKey("__virus_resource_uri") ->
