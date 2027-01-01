@@ -92,7 +92,8 @@ class AutonomousTaskEngine(
     /** Resume a saved task after app restart; completed/failed/cancelled tasks are not rerun. */
     fun resume(taskId: String): AutonomousTask {
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
-        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL ||\n            task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) return task
+        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL ||
+            task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) return task
         return run(taskId)
     }
 
@@ -122,9 +123,11 @@ class AutonomousTaskEngine(
         executionResult: StepExecutionResult? = null
     ): AutonomousTask {
         var task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
-        require(task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) {
-            "Задача не ожидает подтверждения."
-        }
+        if (!approved && task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) return task
+        require(
+            if (approved) task.status == AutonomousTaskStatus.APPROVAL_EXECUTING
+            else task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL
+        ) { "Состояние подтверждения изменилось или уже обработано." }
         val index = task.currentStep
         require(index in task.steps.indices) { "Не найден шаг, ожидающий подтверждения." }
         val step = task.steps[index]
@@ -173,7 +176,7 @@ class AutonomousTaskEngine(
 
     @Synchronized\n    fun cancel(taskId: String): AutonomousTask {
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
-        if (task.status in terminalStatuses) return task
+        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) return task
         return task.copy(
             status = AutonomousTaskStatus.CANCELLED,
             updatedAtMillis = clock(),
