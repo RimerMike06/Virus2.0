@@ -104,6 +104,7 @@ class AiAssistantEngine(
         definitions: List<ProviderToolDefinition>
     ): ToolConversationOutcome {
         val conversation = messages.toMutableList()
+        val userIntent = messages.lastOrNull()?.content.orEmpty()
         var executed = 0
         var failed = 0
         var blocked = 0
@@ -151,7 +152,7 @@ class AiAssistantEngine(
                         blocked++
                         "Инструмент не запущен: неизвестное имя функции."
                     }
-                    !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk) -> {
+                    !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk, userIntent) -> {
                         blocked++
                         "Инструмент $toolId не запускался. Автоматический режим пока разрешает только проверенные read-only операции; для остальных действий требуется отдельный пользовательский сценарий подтверждения."
                     }
