@@ -25,7 +25,10 @@ class AiAssistantEngine(
         }
         val messages = if (toolContext.isBlank()) context
             else (context + ChatMessage("user", "[Контекст инструмента]$toolContext")).takeLast(MAX_CONTEXT_MESSAGES)
-        val answer = provider.sendConversation(VirusPersona.SYSTEM_PROMPT, messages)
+        val toolCatalog = tools?.descriptors()?.let { ToolKnowledgeCatalog.render(it) }.orEmpty()
+        val systemPrompt = if (toolCatalog.isBlank()) VirusPersona.SYSTEM_PROMPT
+            else VirusPersona.SYSTEM_PROMPT + "\n\n" + toolCatalog
+        val answer = provider.sendConversation(systemPrompt, messages)
         if (answer.startsWith("Сначала настрой ИИ-провайдера") ||
             answer.startsWith("Нет сохранённого API-ключа") ||
             answer.startsWith("Ошибка подключения:")) {
