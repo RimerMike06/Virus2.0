@@ -43,15 +43,15 @@ data class ProjectPatchSnapshot(
     val relativePath: String,
     val originalContent: String,
     val appliedRevision: String?,
-    /** Exact content verified after apply; null for legacy or ambiguous snapshots. */
-    val appliedContent: String? = null,
     val originalRevision: String,
     val operationId: String = UUID.randomUUID().toString(),
     val operationKind: String = "SINGLE",
     val createdAtMillis: Long = System.currentTimeMillis(),
     val restoredAtMillis: Long? = null,
     val restoredRevision: String? = null,
-    val operationFileCount: Int = 1
+    val operationFileCount: Int = 1,
+    /** Exact content verified after apply; null for legacy or ambiguous snapshots. */
+    val appliedContent: String? = null,
 )
 
 data class ProjectPatchApproval internal constructor(internal val nonce: String)
