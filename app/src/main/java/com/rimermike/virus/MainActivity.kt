@@ -31,6 +31,8 @@ import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.ai.SkillStore
+import com.rimermike.virus.ai.LearningMemoryTrust
+import com.rimermike.virus.ai.LearningFeedbackKind
 import com.rimermike.virus.ai.AssistantSkill
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AndroidToolPack
@@ -77,8 +79,10 @@ class MainActivity : Activity() {
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val providerClient by lazy { AiProviderClient(credentials) }
-    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext)) }
-    private val taskPlanner by lazy { TaskPlanner(providerClient) }
+    private val learningMemory by lazy { (application as VirusApplication).learningMemory }
+    private val learningFeedback by lazy { (application as VirusApplication).learningFeedback }
+    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory) }
+    private val taskPlanner by lazy { TaskPlanner(providerClient, learningMemory) }
     private val skillStore by lazy { SkillStore(applicationContext) }
     private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -236,6 +240,14 @@ class MainActivity : Activity() {
         chatPanel.addView(space(8))
         chatPanel.addView(promptInput)
         chatPanel.addView(sendButton)
+        chatPanel.addView(Button(this).apply {
+            text = "Обучить VIRUS / исправить ответ"
+            setOnClickListener { showLearningFeedback(answer.text?.toString().orEmpty()) }
+        })
+        chatPanel.addView(Button(this).apply {
+            text = "Добавить новое знание"
+            setOnClickListener { showLearningLessonDialog() }
+        })
         chatPanel.addView(Button(this).apply {
             text = "🎙 Сказать запрос"
             setOnClickListener { startVoiceInput(promptInput) }
@@ -1547,6 +1559,93 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Позже", null)
             .show()
+    }
+
+
+    private fun showLearningFeedback(lastAnswer: String) {
+        val detailsInput = EditText(this).apply {
+            hint = "Что было неверно или как VIRUS должен поступить?"
+            minLines = 3
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val subject = lastAnswer.trim().take(1_200).ifBlank { "Последний ответ VIRUS" }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("Ответ оценивается как опыт, а не как автоматически истинное знание.", 13, secondaryText, false))
+            addView(detailsInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Обратная связь VIRUS")
+            .setView(body)
+            .setPositiveButton("Полезно") { _, _ ->
+                learningFeedback.record(LearningFeedbackKind.POSITIVE, subject, detailsInput.text?.toString().orEmpty())
+                showMessage("Положительная оценка сохранена. Она не превращает ответ в подтверждённое правило.")
+            }
+            .setNegativeButton("Неверно / поправить") { _, _ ->
+                val correction = detailsInput.text?.toString()?.trim().orEmpty()
+                learningFeedback.record(LearningFeedbackKind.NEGATIVE, subject, correction)
+                if (correction.isNotBlank()) {
+                    learningMemory.remember(
+                        title = "Поправка пользователя",
+                        content = correction,
+                        tags = listOf("feedback", "correction"),
+                        trust = LearningMemoryTrust.PROVISIONAL,
+                        source = "user_feedback"
+                    )
+                    showMessage("Поправка сохранена как непроверенный опыт. Она пока не будет выдаваться модели как подтверждённое знание.")
+                } else {
+                    showMessage("Отрицательная оценка сохранена. Чтобы VIRUS мог учесть её, добавь конкретную поправку.")
+                }
+            }
+            .setNeutralButton("Отмена", null)
+            .show()
+    }
+
+    private fun showLearningLessonDialog() {
+        val titleInput = EditText(this).apply { hint = "Название правила или знания" }
+        val contentInput = EditText(this).apply {
+            hint = "Чему именно нужно научить VIRUS?"
+            minLines = 3
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(titleInput)
+            addView(contentInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Новое знание")
+            .setView(body)
+            .setPositiveButton("Сохранить как черновик") { _, _ ->
+                saveLearningLesson(titleInput.text?.toString().orEmpty(), contentInput.text?.toString().orEmpty(), false)
+            }
+            .setNegativeButton("Подтверждаю как проверенное") { _, _ ->
+                saveLearningLesson(titleInput.text?.toString().orEmpty(), contentInput.text?.toString().orEmpty(), true)
+            }
+            .setNeutralButton("Отмена", null)
+            .show()
+    }
+
+    private fun saveLearningLesson(title: String, content: String, confirmed: Boolean) {
+        try {
+            learningMemory.remember(
+                title = title,
+                content = content,
+                tags = listOf("user_lesson"),
+                trust = if (confirmed) LearningMemoryTrust.CONFIRMED else LearningMemoryTrust.PROVISIONAL,
+                source = "explicit_user_lesson"
+            )
+            learningFeedback.record(
+                LearningFeedbackKind.USER_LESSON,
+                title,
+                if (confirmed) "Пользователь явно подтвердил знание." else "Сохранено как непроверенный черновик."
+            )
+            showMessage(if (confirmed) "Знание сохранено как подтверждённое и может использоваться в подходящем контексте." else "Черновик сохранён. VIRUS пока не будет использовать его как подтверждённое знание.")
+        } catch (error: Exception) {
+            showMessage("Не удалось сохранить знание: ${error.message ?: error.javaClass.simpleName}")
+        }
     }
 
     private fun showMessage(message: String) {
