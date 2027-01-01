@@ -103,8 +103,13 @@ class AndroidScreenVisionTool(private val provider: AiProviderClient) : Assistan
     )
 
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
-        val file = VirusAccessibilityService.latestScreenshot() ?: return arguments
-        val fingerprint = try { ApprovalResourceFingerprint.sha256(file) } catch (_: Exception) { return arguments }
+        val file = VirusAccessibilityService.latestScreenshot()
+            ?: error("Сначала сделай снимок экрана, который VIRUS должен проанализировать.")
+        val fingerprint = try {
+            ApprovalResourceFingerprint.sha256(file)
+        } catch (error: Exception) {
+            throw IllegalStateException("Не удалось зафиксировать снимок экрана для подтверждения: ${error.message ?: error.javaClass.simpleName}")
+        }
         return arguments + mapOf(
             "__virus_resource_path" to file.absolutePath,
             "__virus_resource_name" to file.name,
