@@ -61,10 +61,15 @@ class AutonomousTaskWorker(
             if (task.status == AutonomousTaskStatus.FAILED) {
                 val failedStep = task.steps.getOrNull(task.currentStep)
                 runCatching {
+                    val stepFailed = failedStep?.status == com.rimermike.virus.core.AutonomousStepStatus.FAILED
                     ErrorAnalysisStore(applicationContext).record(
                         taskId = task.id,
-                        stage = ErrorStage.TOOL_EXECUTION,
-                        kind = if (failedStep?.outcomeUnknown == true) ErrorKind.SIDE_EFFECT_UNKNOWN else ErrorKind.TOOL_REPORTED_FAILURE,
+                        stage = if (stepFailed) ErrorStage.TOOL_EXECUTION else ErrorStage.WORKER_ORCHESTRATION,
+                        kind = when {
+                            failedStep?.outcomeUnknown == true -> ErrorKind.SIDE_EFFECT_UNKNOWN
+                            stepFailed -> ErrorKind.TOOL_REPORTED_FAILURE
+                            else -> ErrorKind.RECOVERY_FAILED
+                        },
                         evidence = failedStep?.lastResult?.takeIf { it.isNotBlank() }
                             ?: task.finalReport.orEmpty().ifBlank { "Автономная задача завершилась со статусом FAILED." }
                     )
