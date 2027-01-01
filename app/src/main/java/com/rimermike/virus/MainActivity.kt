@@ -145,12 +145,14 @@ class MainActivity : Activity() {
                         val delta = event.rawY - downY
                         if (kotlin.math.abs(delta) >= dp(32)) {
                             historyExpanded = delta < 0
-                            historyScroll.visibility = if (historyExpanded) View.VISIBLE else View.GONE
-                            historyHeader.text = if (historyExpanded) {
-                                "ИСТОРИЯ ДИАЛОГА  •  СВЕРНУТЬ СВАЙПОМ"
-                            } else {
-                                "ИСТОРИЯ ДИАЛОГА СВЁРНУТА  •  РАЗВЕРНУТЬ СВАЙПОМ"
-                            }
+                        } else {
+                            historyExpanded = !historyExpanded
+                        }
+                        historyScroll.visibility = if (historyExpanded) View.VISIBLE else View.GONE
+                        historyHeader.text = if (historyExpanded) {
+                            "ИСТОРИЯ ДИАЛОГА  •  СВЕРНУТЬ СВАЙПОМ"
+                        } else {
+                            "ИСТОРИЯ ДИАЛОГА СВЁРНУТА  •  РАЗВЕРНУТЬ СВАЙПОМ"
                         }
                         return true
                     }
@@ -159,15 +161,6 @@ class MainActivity : Activity() {
                 return true
             }
         })
-        historyHeader.setOnClickListener {
-            historyExpanded = !historyExpanded
-            historyScroll.visibility = if (historyExpanded) View.VISIBLE else View.GONE
-            historyHeader.text = if (historyExpanded) {
-                "ИСТОРИЯ ДИАЛОГА  •  СВЕРНУТЬ СВАЙПОМ"
-            } else {
-                "ИСТОРИЯ ДИАЛОГА СВЁРНУТА  •  РАЗВЕРНУТЬ СВАЙПОМ"
-            }
-        }
         val sendButton = Button(this).apply {
             text = "Отправить ИИ"
             setOnClickListener {
