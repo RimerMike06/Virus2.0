@@ -96,8 +96,8 @@ private class AndroidSafWorkspace(context: Context) {
         val sourcePathNormalized = sourcePath.trim().trim('/')
         val destinationPathNormalized = destinationFolderPath.trim().trim('/')
         require(sourcePathNormalized.isNotEmpty()) { "Корневую папку нельзя переместить." }
-        require(destinationPathNormalized != sourcePathNormalized &&
-            !destinationPathNormalized.startsWith(sourcePathNormalized + "/")) {
+        require(!destinationPathNormalized.equals(sourcePathNormalized, true) &&
+            !destinationPathNormalized.startsWith(sourcePathNormalized + "/", true)) {
             "Нельзя переместить папку внутрь самой себя."
         }
         return DocumentsContract.moveDocument(app.contentResolver, source, parentOf(source), destination)
