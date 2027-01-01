@@ -106,7 +106,10 @@ class VirusApplication : Application() {
             "выполни задачу", "запусти задачу", "запланируй выполнение"
         ).any { lower.startsWith(it) }
 
-        if (planOnly || explicitExecution) {
+        val decisionRoute = com.rimermike.virus.ai.DecisionEngine.classify(text)
+        if (planOnly || explicitExecution ||
+            decisionRoute.mode == com.rimermike.virus.ai.DecisionMode.AUTONOMOUS_TASK
+        ) {
             val plan = TaskPlanner(provider).createPlan(text)
             val details = buildString {
                 append("План: ").append(plan.title)
@@ -122,8 +125,14 @@ class VirusApplication : Application() {
             }
             val task = taskEngine.create(plan.title, plan.successCriteria, plan.steps)
             AutonomousTaskWorker.enqueue(this, task.id)
-            return details + ". Задача сохранена и поставлена в очередь WorkManager. " +
-                "Действия с побочными эффектами будут остановлены до отдельного подтверждения."
+            val automatic = !explicitExecution
+            return details + if (automatic) {
+                ". Decision Engine автоматически распознал многошаговую задачу и поставил её в очередь WorkManager. " +
+                    "Действия с побочными эффектами будут остановлены до отдельного подтверждения."
+            } else {
+                ". Задача сохранена и поставлена в очередь WorkManager. " +
+                    "Действия с побочными эффектами будут остановлены до отдельного подтверждения."
+            }
         }
         val reply = taskAssistant.reply(text, toolRegistry)
         reply.pendingToolApproval?.let { proposal ->
