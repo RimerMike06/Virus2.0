@@ -49,6 +49,7 @@ import com.rimermike.virus.core.AssistantToolRegistry
 import com.rimermike.virus.core.VirusAccessibilityService
 import com.rimermike.virus.development.ProjectKind
 import com.rimermike.virus.development.ProjectAssistantContextProvider
+import com.rimermike.virus.development.CodeWorkshopPanel
 import java.util.UUID
 import android.net.Uri
 import java.util.concurrent.Executors
@@ -505,6 +506,11 @@ class MainActivity : Activity() {
             }
         })
         content.addView(chatPanel)
+        content.addView(space(14))
+        content.addView(CodeWorkshopPanel(this) {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            startActivityForResult(intent, REQUEST_SELECT_PROJECT_TREE)
+        })
         content.addView(space(14))
         val accessibilityPanel = panel(
             "Управление экраном",
