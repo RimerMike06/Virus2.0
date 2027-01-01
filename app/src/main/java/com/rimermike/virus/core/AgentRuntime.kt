@@ -20,6 +20,9 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         if (terminalCommand != null) return runOne("terminal.read_only", mapOf("command" to terminalCommand))
 
         val requested = linkedMapOf<String, Map<String, String>>()
+        if (listOf("прочитай выбранный файл", "прочти выбранный файл", "прочитай открытый файл", "содержимое выбранного файла").any(lower::contains)) {
+            requested["android.file_read"] = emptyMap()
+        }
         if (listOf("список приложений", "какие приложения установлены", "покажи приложения", "перечень приложений").any(lower::contains)) {
             requested["android.app_list"] = emptyMap()
         }
