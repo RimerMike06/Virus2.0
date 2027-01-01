@@ -28,7 +28,8 @@ data class ProviderToolCall(val id: String, val functionName: String, val argume
 data class ProviderResponse(val content: String, val toolCalls: List<ProviderToolCall>)
 
 /** Provider-neutral OpenAI-compatible gateway with ordered fallback and optional function calling. */
-class AiProviderClient(private val credentials: ApiCredentialStore) {\n    companion object { private const val MAX_VISION_IMAGE_BYTES = 6L * 1024L * 1024L }
+class AiProviderClient(private val credentials: ApiCredentialStore) {
+    companion object { private const val MAX_VISION_IMAGE_BYTES = 6L * 1024L * 1024L }
     private data class ProviderConfig(val id: String, val endpoint: String, val model: String)
 
     fun send(prompt: String): String =
