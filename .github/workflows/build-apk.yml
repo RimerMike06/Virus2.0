@@ -1,8 +1,6 @@
 name: Build VIRUS 2.0 APK
 
 on:
-  push:
-    branches: [main, android-16-foundation, virus-core-foundation]
   workflow_dispatch:
 
 permissions:
