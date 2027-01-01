@@ -116,4 +116,41 @@ class AndroidToolRoutingTest {
         assertEquals(false, registry.execute("android.file_delete", selected, approval).success)
         assertEquals(1, calls)
     }
+
+    @Test fun explicitClipboardReadRoutesToClipboardTool() {
+        val clipboard = FakeTool(AssistantToolDescriptor("android.clipboard_read", "clipboard read", ActionRisk.SAFE))
+        val registry = AssistantToolRegistry().apply { register(clipboard) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Прочитай буфер обмена.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals(1, clipboard.calls)
+    }
+
+    @Test fun clipboardWritePreservesFullPayload() {
+        var received: Map<String, String>? = null
+        val clipboard = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.clipboard_write", "clipboard write", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "copied")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(clipboard) }
+        val payload = "Первая строка\nВторая строка"
+        val result = AgentRuntime(registry).handleExplicitRequest("Скопируй в буфер: $payload")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals(payload, received?.get("text"))
+    }
+
+    @Test fun explicitShareRequestsRouteToCorrectTools() {
+        val shareText = FakeTool(AssistantToolDescriptor("android.share_text", "share text", ActionRisk.SAFE))
+        val shareFile = FakeTool(AssistantToolDescriptor("android.share_file", "share file", ActionRisk.SAFE))
+        val registry = AssistantToolRegistry().apply {
+            register(shareText)
+            register(shareFile)
+        }
+        assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Поделиться текстом: Привет!").stage)
+        assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Поделиться выбранным файлом").stage)
+        assertEquals(1, shareText.calls)
+        assertEquals(1, shareFile.calls)
+    }
 }
