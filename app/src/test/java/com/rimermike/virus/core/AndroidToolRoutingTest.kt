@@ -171,4 +171,52 @@ class AndroidToolRoutingTest {
         assertEquals(1, download.calls)
         assertEquals(1, diagnostics.calls)
     }
+    @Test fun explicitVolumeSetRoutesPercentageAndStream() {
+        var received: Map<String, String>? = null
+        val volume = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.volume", "volume", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "volume-set")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(volume) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Установи громкость звонка на 45%.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("set", received?.get("action"))
+        assertEquals("45", received?.get("level"))
+        assertEquals("ring", received?.get("stream"))
+    }
+
+    @Test fun explicitBrightnessSetRoutesPercentage() {
+        var received: Map<String, String>? = null
+        val brightness = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.brightness", "brightness", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "brightness-set")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(brightness) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Установи яркость на 60%.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("set", received?.get("action"))
+        assertEquals("60", received?.get("level"))
+    }
+
+    @Test fun explicitSilentModeRoutesToSoundModeTool() {
+        var received: Map<String, String>? = null
+        val sound = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.sound_mode", "sound mode", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "mode-set")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(sound) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Включи беззвучный режим.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("silent", received?.get("mode"))
+    }
+
 }
