@@ -34,6 +34,8 @@ class StrategyMemoryStore(
     private val maxEntries: Int = 150,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
+    init { require(maxEntries > 0) { "maxEntries must be positive." } }
+
     private val preferencesContext = context.applicationContext
     private val preferences = preferencesContext
         .getSharedPreferences("virus_strategy_memory", Context.MODE_PRIVATE)
