@@ -144,5 +144,16 @@ class VirusAccessibilityService : AccessibilityService() {
 
         fun current(): VirusAccessibilityService? = instance
         fun latestScreenshot(): File? = latestScreenshotFile?.takeIf { it.isFile }
+
+        /** True only while the exact screenshot shown in the approval dialog is still current and unchanged. */
+        fun matchesCurrentScreenshot(path: String, expectedSha256: String): Boolean {
+            val current = latestScreenshotFile?.takeIf { it.isFile } ?: return false
+            if (current.absolutePath != path) return false
+            return try {
+                ApprovalResourceFingerprint.sha256(current) == expectedSha256
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 }
