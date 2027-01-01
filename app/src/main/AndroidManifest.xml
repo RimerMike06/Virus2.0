@@ -22,6 +22,11 @@
         android:label="VIRUS 2.0"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <provider
+            android:name=".core.ApprovedShareFileProvider"
+            android:authorities="${applicationId}.approvedfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <service
             android:name=".core.VoskWakeWordService"
             android:exported="false"
