@@ -40,4 +40,43 @@ class AndroidToolRoutingTest {
         assertEquals(AgentStage.NO_TOOL_REQUEST, result.stage)
         assertEquals(0, battery.calls)
     }
+
+    @Test fun appListRequestRoutesToAppListTool() {
+        val appList = FakeTool(AssistantToolDescriptor("android.app_list", "apps", ActionRisk.SAFE))
+        val registry = AssistantToolRegistry().apply { register(appList) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Покажи список приложений.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals(1, appList.calls)
+        assertTrue(result.output.orEmpty().contains("observed:android.app_list"))
+    }
+
+    @Test fun explicitAppLaunchPassesRequestedAppName() {
+        var received: Map<String, String>? = null
+        val launch = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.app_launch", "launch", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "launch-requested")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(launch) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Открой приложение Telegram.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("Telegram", received?.get("app"))
+    }
+
+    @Test fun explicitSettingsRequestPassesSection() {
+        var received: Map<String, String>? = null
+        val settings = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.settings", "settings", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "settings-opened")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(settings) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Открой настройки Wi-Fi.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("Wi-Fi", received?.get("section"))
+    }
 }
