@@ -460,6 +460,9 @@ class CodeWorkshopPanel(
             }
             item.addView(text(snapshot.relativePath, 13, primary, true))
             item.addView(text(state, 11, secondary))
+            item.addView(actionButton("История версий и сравнение") {
+                showFileVersionHistory(project, snapshot.relativePath)
+            })
             item.addView(text("ID снимка: " + id.take(8) + " • Исходная ревизия: " + snapshot.originalRevision.take(16), 10, secondary))
             when {
                 snapshot.restoredAtMillis != null -> {
@@ -516,6 +519,70 @@ class CodeWorkshopPanel(
             .show()
     }
 
+    private data class HistoricalFileVersion(
+        val label: String,
+        val revision: String,
+        val content: String,
+        val createdAtMillis: Long
+    )
+
+    /** Compares immutable versions retained in snapshots; never labels live file content as history. */
+    private fun showFileVersionHistory(project: ProjectWorkspace, relativePath: String) {
+        val versions = runCatching {
+            app.projectPatchSnapshotStore.listIds(project.id).mapNotNull { id ->
+                app.projectPatchSnapshotStore.get(project.id, id)
+            }.filter { it.relativePath == relativePath }.flatMap { snapshot ->
+                buildList {
+                    add(HistoricalFileVersion(
+                        "Исходная • " + snapshot.originalRevision.take(12) + " • " + snapshot.createdAtMillis,
+                        snapshot.originalRevision, snapshot.originalContent, snapshot.createdAtMillis
+                    ))
+                    val applied = snapshot.appliedContent
+                    val appliedRevision = snapshot.appliedRevision
+                    if (applied != null && appliedRevision != null) {
+                        add(HistoricalFileVersion(
+                            "После изменения • " + appliedRevision.take(12) + " • " + snapshot.createdAtMillis,
+                            appliedRevision, applied, snapshot.createdAtMillis
+                        ))
+                    }
+                }
+            }.distinctBy { it.revision + "\u0000" + it.content }
+                .sortedWith(compareBy<HistoricalFileVersion> { it.createdAtMillis }.thenBy { it.revision })
+        }.getOrElse {
+            showMessage("Не удалось прочитать историю файла: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        if (versions.size < 2) {
+            showMessage(if (versions.isEmpty()) "Для этого файла пока нет сохранённых версий."
+                else "Сохранена только одна достоверная версия. Старые снимки без after-версии не дополняются текущим содержимым файла.")
+            return
+        }
+        val labels = versions.map { it.label }.toTypedArray()
+        AlertDialog.Builder(context)
+            .setTitle("Выбери первую версию • " + relativePath)
+            .setItems(labels) { _, firstIndex ->
+                val first = versions[firstIndex]
+                AlertDialog.Builder(context)
+                    .setTitle("С чем сравнить?")
+                    .setItems(labels) { _, secondIndex ->
+                        val second = versions[secondIndex]
+                        if (firstIndex == secondIndex) {
+                            showMessage("Выбери две разные версии.")
+                        } else {
+                            val diff = buildProposalPreview(first.content, second.content)
+                            AlertDialog.Builder(context)
+                                .setTitle("Сравнение версий • " + relativePath)
+                                .setMessage("Первая: " + first.label + "\nВторая: " + second.label + "\n\n" + diff)
+                                .setPositiveButton("Закрыть", null)
+                                .show()
+                        }
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
     private fun prepareBatchUndo(project: ProjectWorkspace, operationId: String) {
         val preview = runCatching { app.batchPatchEngine.previewUndo(project, operationId) }.getOrElse {
             showMessage("Общая отмена недоступна: " + (it.message ?: it.javaClass.simpleName))
