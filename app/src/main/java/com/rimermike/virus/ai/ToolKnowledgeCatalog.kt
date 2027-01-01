@@ -53,6 +53,8 @@ object ToolKnowledgeCatalog {
         "terminal.read_only" to "Параметр command: одна разрешённая read-only команда в изолированной рабочей папке VIRUS (например pwd, ls, find, cat, head, tail, grep, stat, wc, du, date, uname, getprop, df, ps, id, help). Это не полноценный shell; команды и вывод ограничены."
     )
 
+    internal val documentedToolIds: Set<String> get() = usage.keys
+
     fun render(descriptors: List<AssistantToolDescriptor>): String = buildString {
         appendLine("КАТАЛОГ ИНСТРУМЕНТОВ VIRUS")
         appendLine("Это перечень инструментов, реально зарегистрированных в текущем запуске приложения. Используй только перечисленные ID и не выдумывай отсутствующие возможности.")
