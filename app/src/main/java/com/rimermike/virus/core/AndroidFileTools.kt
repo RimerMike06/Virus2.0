@@ -21,11 +21,33 @@ class AndroidSelectedFileTool(context: Context) : AssistantTool {
         return try {
             val uri = Uri.parse(raw)
             val name = queryName(uri)
-            val mime = app.contentResolver.getType(uri) ?: "неизвестный тип"
-            val text = app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
-                val buffer = CharArray(12_001)
-                val count = it.read(buffer, 0, buffer.size)
-                String(buffer, 0, if (count < 0) 0 else count)
+            val mime = app.contentResolver.getType(uri)
+                ?: return ToolExecutionResult(false, "Не удалось определить тип файла. Для безопасности чтение неизвестных и бинарных форматов запрещено.")
+            val normalizedMime = mime.substringBefore(';').trim().lowercase(java.util.Locale.ROOT)
+            val supportedMimeTypes = setOf(
+                "application/json",
+                "application/xml",
+                "application/yaml",
+                "application/x-yaml",
+                "application/csv",
+                "text/csv"
+            )
+            if (!normalizedMime.startsWith("text/") && normalizedMime !in supportedMimeTypes) {
+                return ToolExecutionResult(
+                    false,
+                    "Файл «$name» имеет тип $mime. Сейчас поддерживается только текст: text/*, JSON, XML, YAML и CSV. Бинарные файлы и PDF не читаются."
+                )
+            }
+            val text = app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val output = StringBuilder()
+                val buffer = CharArray(2_048)
+                while (output.length <= 12_000) {
+                    val remaining = 12_001 - output.length
+                    val count = reader.read(buffer, 0, minOf(buffer.size, remaining))
+                    if (count < 0) break
+                    output.append(buffer, 0, count)
+                }
+                output.toString()
             } ?: return ToolExecutionResult(false, "Не удалось открыть выбранный документ.")
             val truncated = text.length > 12_000
             ToolExecutionResult(true, buildString {
