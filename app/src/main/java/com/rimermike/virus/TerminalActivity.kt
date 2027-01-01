@@ -11,7 +11,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -106,82 +105,35 @@ class TerminalActivity : Activity() {
 
 internal class TerminalCommandRunner(private val workingDirectory: File) {
     fun run(raw: String): String {
-        if (raw.length > 512) return "Ошибка: команда слишком длинная (максимум 512 символов)."
-        if (raw.any { it == ';' || it == '|' || it == '&' || it == '>' || it == '<' || it == '$' || it == '`' || it == '\n' || it == '\r' }) {
-            return "Команды shell-цепочек, перенаправления и подстановки отключены."
+        val command = CommandValidator.validate(raw).getOrElse {
+            return "Ошибка проверки команды: ${it.message ?: "недопустимая команда"}"
         }
-        val args = tokenize(raw) ?: return "Ошибка: проверь кавычки и аргументы."
-        if (args.isEmpty()) return ""
-        val name = args.first()
-        val rest = args.drop(1)
+        val rest = command.arguments
         return try {
-            when (name) {
-                "help" -> "Доступные команды:\nhelp — справка\npwd — текущая папка\nls [путь] — список файлов\ncat <файл> — прочитать файл\necho <текст> — вывести текст\ndate — дата и время\nwhoami — идентификатор приложения\nuname — сведения о системе\ngetprop [имя] — свойства Android\ndf — свободное место\nps — список процессов\nclear — очистить экран (введите команду в поле)"
+            when (command.name) {
+                "help" -> "Доступные команды:\\nhelp — справка\\npwd — текущая папка\\nls [путь] — список файлов\\ncat <файл> — прочитать файл\\necho <текст> — вывести текст\\ndate — дата и время\\nwhoami — идентификатор приложения\\nuname — сведения о системе\\ngetprop [имя] — свойства Android\\ndf — свободное место\\nps — список процессов\\nid — идентификатор процесса\\nclear — очистить экран"
                 "pwd" -> workingDirectory.absolutePath
                 "echo" -> rest.joinToString(" ")
                 "whoami" -> "uid=${android.os.Process.myUid()} appId=${workingDirectory.absolutePath}"
                 "clear" -> "Экран можно очистить кнопкой ниже."
                 "ls" -> runSystem(listOf("/system/bin/ls", "-la") + rest)
-                "cat" -> if (rest.size != 1) "Использование: cat <файл>" else runSystem(listOf("/system/bin/cat", rest[0]))
-                "date" -> runSystem(listOf("/system/bin/date") + rest)
+                "cat" -> runSystem(listOf("/system/bin/cat", rest[0]))
+                "date" -> runSystem(listOf("/system/bin/date"))
                 "uname" -> runSystem(listOf("/system/bin/uname", "-a"))
                 "getprop" -> runSystem(listOf("/system/bin/getprop") + rest)
-                "df" -> runSystem(listOf("/system/bin/df") + rest)
-                "ps" -> runSystem(listOf("/system/bin/ps") + rest)
+                "df" -> runSystem(listOf("/system/bin/df"))
+                "ps" -> runSystem(listOf("/system/bin/ps"))
                 "id" -> runSystem(listOf("/system/bin/id"))
-                else -> "Команда '$name' не разрешена. Введи help."
+                else -> "Команда не поддерживается."
             }
         } catch (error: Exception) {
             "Ошибка выполнения: ${error.message ?: "неизвестная ошибка"}"
         }
     }
 
-    private fun runSystem(arguments: List<String>): String {
-        val process = ProcessBuilder(arguments)
-            .directory(workingDirectory)
-            .redirectErrorStream(true)
-            .start()
-        return try {
-            if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly()
-                "Ошибка: превышено ограничение времени (5 секунд)."
-            } else {
-                val bytes = process.inputStream.use { input ->
-                    val captured = ByteArrayOutputStream(16_384)
-                    val buffer = ByteArray(4_096)
-                    while (captured.size() < 16_384) {
-                        val count = input.read(buffer, 0, minOf(buffer.size, 16_384 - captured.size()))
-                        if (count <= 0) break
-                        captured.write(buffer, 0, count)
-                    }
-                    captured.toByteArray()
-                }
-                val text = String(bytes, Charsets.UTF_8).trim()
-                if (text.isBlank()) "(пустой вывод)" else text + if (bytes.size >= 16_384) "\n…вывод обрезан…" else ""
-            }
-        } finally {
-            process.destroy()
-        }
-    }
-
-    private fun tokenize(value: String): List<String>? {
-        val result = mutableListOf<String>()
-        val current = StringBuilder()
-        var quote: Char? = null
-        var tokenStarted = false
-        for (char in value) {
-            if (quote != null) {
-                if (char == quote) quote = null else current.append(char)
-            } else when {
-                char == '"' || char == '\'' -> { quote = char; tokenStarted = true }
-                char.isWhitespace() -> {
-                    if (tokenStarted) { result += current.toString(); current.setLength(0); tokenStarted = false }
-                }
-                else -> { current.append(char); tokenStarted = true }
-            }
-        }
-        if (quote != null) return null
-        if (tokenStarted) result += current.toString()
-        return result
-    }
+    fun runScript(lines: List<String>): String =
+        ScriptRunner(::run).run(lines)
+    
+    private fun runSystem(arguments: List<String>): String =
+        CommandResultParser.format(ProcessMonitor.run(arguments, workingDirectory))
 }
