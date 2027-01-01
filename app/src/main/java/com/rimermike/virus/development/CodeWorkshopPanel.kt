@@ -1,0 +1,240 @@
+package com.rimermike.virus.development
+
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.rimermike.virus.VirusApplication
+
+/**
+ * Embedded, collapsible Code Workshop surface for the main VIRUS screen.
+ *
+ * The first usable slice provides project selection, SAF-backed directory
+ * navigation, bounded text-file editing, and revision-aware explicit saves.
+ * It never executes project content.
+ */
+class CodeWorkshopPanel(
+    context: Context,
+    private val onAddProject: () -> Unit
+) : LinearLayout(context) {
+
+    private val app = context.applicationContext as VirusApplication
+    private val secondary = Color.rgb(166, 180, 199)
+    private val primary = Color.rgb(240, 244, 250)
+    private val surface = Color.rgb(18, 25, 38)
+    private val body = LinearLayout(context).apply {
+        orientation = VERTICAL
+        setPadding(dp(10), dp(8), dp(10), dp(10))
+    }
+    private val projectLabel = text("Проект не выбран", 14, primary, true)
+    private val pathLabel = text("Корень проекта", 12, secondary)
+    private val entries = LinearLayout(context).apply { orientation = VERTICAL }
+    private val editorTitle = text("Редактор", 13, primary, true)
+    private val editor = EditText(context).apply {
+        setTextColor(primary)
+        setHintTextColor(secondary)
+        setBackgroundColor(Color.rgb(10, 15, 24))
+        gravity = Gravity.TOP or Gravity.START
+        textSize = 13f
+        typeface = android.graphics.Typeface.MONOSPACE
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        minLines = 8
+        maxLines = 18
+        isVerticalScrollBarEnabled = true
+    }
+    private var expanded = false
+    private var selectedProject: ProjectWorkspace? = null
+    private var currentDirectory = ""
+    private var openedDocument: ProjectTextDocument? = null
+
+    init {
+        orientation = VERTICAL
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        setBackgroundColor(Color.rgb(25, 33, 47))
+
+        val header = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            addView(text("CODE WORKSHOP", 14, primary, true), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(text("⌄", 22, secondary, true))
+            setOnClickListener { setExpanded(!expanded) }
+        }
+        addView(header)
+        addView(text("Рабочая область разработки VIRUS", 12, secondary))
+        body.visibility = View.GONE
+        addView(body)
+        buildBody()
+    }
+
+    private fun buildBody() {
+        body.removeAllViews()
+        body.addView(projectLabel)
+        val projectActions = LinearLayout(context).apply { orientation = HORIZONTAL }
+        projectActions.addView(actionButton("Выбрать проект") { chooseProject() },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        projectActions.addView(actionButton("＋ Добавить") { onAddProject() },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        body.addView(projectActions)
+        body.addView(pathLabel)
+        body.addView(actionButton("← В корень проекта") {
+            currentDirectory = ""
+            refreshEntries()
+        })
+        body.addView(entries)
+        body.addView(editorTitle)
+        body.addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, dp(210)))
+        body.addView(actionButton("Сохранить изменения") { saveDocument() })
+        body.addView(text(
+            "Файлы открываются как текст. Сохранение проверяет ревизию, чтобы не перезаписать незамеченные внешние изменения.",
+            11, secondary
+        ))
+    }
+
+    private fun setExpanded(value: Boolean) {
+        expanded = value
+        body.visibility = if (value) View.VISIBLE else View.GONE
+        if (value) {
+            if (selectedProject == null) refreshProjectSummary()
+            if (selectedProject != null) refreshEntries()
+        }
+    }
+
+    private fun chooseProject() {
+        val projects = runCatching { app.projectWorkspaceStore.list() }.getOrElse {
+            showMessage("Не удалось получить проекты: ${it.message ?: it.javaClass.simpleName}")
+            return
+        }
+        if (projects.isEmpty()) {
+            showMessage("Проектов пока нет. Нажми «Добавить», чтобы выбрать папку проекта.")
+            return
+        }
+        AlertDialog.Builder(context)
+            .setTitle("Проекты Code Workshop")
+            .setItems(projects.map { it.name }.toTypedArray()) { _, index ->
+                selectedProject = projects[index]
+                currentDirectory = ""
+                openedDocument = null
+                editor.setText("")
+                refreshProjectSummary()
+                refreshEntries()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun refreshProjectSummary() {
+        projectLabel.text = selectedProject?.let { "Проект: ${it.name}  •  ${it.projectKind}" }
+            ?: "Проект не выбран"
+    }
+
+    private fun refreshEntries() {
+        val project = selectedProject ?: return
+        pathLabel.text = if (currentDirectory.isBlank()) "Путь: /" else "Путь: /$currentDirectory"
+        entries.removeAllViews()
+        val result = runCatching { app.projectWorkspaceProvider.listEntries(project, currentDirectory) }
+        val files = result.getOrElse {
+            entries.addView(text("Не удалось прочитать папку: ${it.message ?: it.javaClass.simpleName}", 12, secondary))
+            return
+        }
+        if (files.isEmpty()) {
+            entries.addView(text("Папка пуста.", 12, secondary))
+            return
+        }
+        files.forEach { entry ->
+            val name = entry.relativePath.substringAfterLast('/')
+            val prefix = if (entry.isDirectory) "📁  " else "📄  "
+            entries.addView(actionButton(prefix + name) {
+                if (entry.isDirectory) {
+                    currentDirectory = entry.relativePath
+                    refreshEntries()
+                } else {
+                    openDocument(project, entry.relativePath)
+                }
+            })
+        }
+    }
+
+    private fun openDocument(project: ProjectWorkspace, path: String) {
+        val document = runCatching {
+            app.projectWorkspaceProvider.readText(project, path, MAX_EDITOR_BYTES)
+        }.getOrElse {
+            showMessage("Не удалось открыть файл: ${it.message ?: it.javaClass.simpleName}")
+            return
+        }
+        selectedProject = project
+        openedDocument = document
+        editorTitle.text = "Редактор • ${document.relativePath}"
+        editor.setText(document.content)
+        editor.setSelection(editor.text.length)
+    }
+
+    private fun saveDocument() {
+        val project = selectedProject ?: run {
+            showMessage("Сначала выбери проект.")
+            return
+        }
+        val original = openedDocument ?: run {
+            showMessage("Сначала открой текстовый файл.")
+            return
+        }
+        val updatedContent = editor.text?.toString().orEmpty()
+        if (updatedContent == original.content) {
+            showMessage("Изменений для сохранения нет.")
+            return
+        }
+        AlertDialog.Builder(context)
+            .setTitle("Сохранить файл?")
+            .setMessage("Будет изменён файл «${original.relativePath}» внутри выбранной папки проекта.")
+            .setPositiveButton("Сохранить") { _, _ ->
+                val result = runCatching {
+                    app.projectWorkspaceProvider.writeText(
+                        project, original.relativePath, updatedContent, original.revision
+                    )
+                }
+                result.onSuccess {
+                    openedDocument = it
+                    showMessage("Файл сохранён. Ревизия обновлена.")
+                }.onFailure {
+                    showMessage("Не удалось сохранить файл: ${it.message ?: it.javaClass.simpleName}. Перечитай файл перед повторной попыткой.")
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun actionButton(caption: String, action: () -> Unit) = Button(context).apply {
+        text = caption
+        isAllCaps = false
+        textSize = 13f
+        setOnClickListener { action() }
+    }
+
+    private fun text(value: String, size: Int, color: Int, bold: Boolean = false) =
+        TextView(context).apply {
+            text = value
+            textSize = size.toFloat()
+            setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(3), dp(5), dp(3), dp(5))
+        }
+
+    private fun showMessage(message: String) {
+        AlertDialog.Builder(context).setMessage(message).setPositiveButton("OK", null).show()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val MAX_EDITOR_BYTES = 256 * 1024
+    }
+}
