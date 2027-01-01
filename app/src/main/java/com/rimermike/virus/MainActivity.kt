@@ -54,25 +54,6 @@ class MainActivity : Activity() {
         content.addView(label("VIRUS", 34, primaryText, true))
         content.addView(label("2.0  •  ТВОЙ ИИ-НАПАРНИК", 13, secondaryText, true))
         content.addView(space(24))
-        content.addView(panel(
-            "Ядро VIRUS",
-            "ИИ-ядро: личность, контекст диалога и планирование задач. История хранится локально."
-        ))
-        content.addView(space(14))
-        val providerPanel = panel(
-            "ИИ-провайдер",
-            "Ключи API хранятся в зашифрованном виде на этом устройстве."
-        )
-        providerStatus = label("", 12, Color.rgb(116, 210, 170), true)
-        providerPanel.addView(space(8))
-        providerPanel.addView(providerStatus)
-        providerPanel.addView(space(10))
-        providerPanel.addView(Button(this).apply {
-            text = "Настроить провайдера"
-            setOnClickListener { showProviderSettings() }
-        })
-        content.addView(providerPanel)
-        content.addView(space(14))
         val chatPanel = panel("Диалог с VIRUS", "Вирус учитывает историю разговора и помогает планировать многошаговые задачи.")
         val promptInput = EditText(this).apply {
             hint = "Напиши сообщение VIRUS"
@@ -90,6 +71,7 @@ class MainActivity : Activity() {
                 if (prompt.isBlank()) {
                     showMessage("Сначала напиши сообщение.")
                 } else {
+                    promptInput.text?.clear()
                     isEnabled = false
                     text = "Отправка…"
                     answer.text = "VIRUS подключается к ИИ…"
@@ -166,6 +148,26 @@ class MainActivity : Activity() {
         chatPanel.addView(answer)
         content.addView(chatPanel)
         content.addView(space(14))
+        content.addView(panel(
+            "Ядро VIRUS",
+            "ИИ-ядро: личность, контекст диалога и планирование задач. История хранится локально."
+        ))
+        content.addView(space(14))
+        val providerPanel = panel(
+            "ИИ-провайдер",
+            "Ключи API хранятся в зашифрованном виде на этом устройстве."
+        )
+        providerStatus = label("", 12, Color.rgb(116, 210, 170), true)
+        providerPanel.addView(space(8))
+        providerPanel.addView(providerStatus)
+        providerPanel.addView(space(10))
+        providerPanel.addView(Button(this).apply {
+            text = "Настроить провайдера"
+            setOnClickListener { showProviderSettings() }
+        })
+        content.addView(providerPanel)
+        content.addView(space(14))
+
         content.addView(panel(
             "Голосовое общение",
             "Голосовой движок, непрерывный диалог и активация по слову «Вирус» — в разработке."
