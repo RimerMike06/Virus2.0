@@ -54,6 +54,22 @@ data class ProjectBatchPatchResult(
     val message: String
 )
 
+/** One member of a reviewed whole-operation undo, bound to its current revision. */
+data class ProjectBatchUndoFile(
+    val snapshotId: String,
+    val snapshot: ProjectPatchSnapshot,
+    val expectedCurrentRevision: String,
+    val currentContent: String
+)
+
+data class ProjectBatchUndoPreview internal constructor(
+    val workspaceId: String,
+    val operationId: String,
+    val files: List<ProjectBatchUndoFile>
+)
+
+data class ProjectBatchUndoApproval internal constructor(internal val nonce: String)
+
 /**
  * Applies a multi-file change as one user-approved operation.
  *
@@ -70,6 +86,7 @@ class ProjectBatchPatchEngine(
     private data class Grant(val digest: String, val expiresAt: Long)
     private data class SavedOriginal(val change: ProjectBatchFileChange, val snapshotId: String)
     private val grants = ConcurrentHashMap<String, Grant>()
+    private val undoGrants = ConcurrentHashMap<String, Grant>()
 
     fun preview(workspace: ProjectWorkspace, changes: List<ProjectBatchFileChange>): ProjectBatchPatchPreview {
         require(changes.isNotEmpty()) { "Пакет изменений пуст." }
@@ -216,6 +233,117 @@ class ProjectBatchPatchEngine(
             "Пакет применён. Файлов: ${saved.size}. Исключено: ${excluded.size}."
         )
     }
+
+    /**
+     * Builds one whole-operation undo preview. Every member must still be exactly at
+     * the revision recorded after the original batch; no partial selection is allowed.
+     */
+    fun previewUndo(workspace: ProjectWorkspace, operationId: String): ProjectBatchUndoPreview {
+        require(operationId.isNotBlank()) { "Не указан ID пакетной операции." }
+        val files = snapshotStore.listIds(workspace.id).mapNotNull { id ->
+            val snapshot = snapshotStore.get(workspace.id, id) ?: return@mapNotNull null
+            if (snapshot.operationId != operationId) return@mapNotNull null
+            require(snapshot.operationKind == "BATCH") { "Запись не является пакетной операцией." }
+            require(snapshot.restoredAtMillis == null) { "Операция уже полностью или частично отменена." }
+            val appliedRevision = requireNotNull(snapshot.appliedRevision) {
+                "Для файла «${snapshot.relativePath}» не подтверждена ревизия применения. Общая отмена заблокирована."
+            }
+            val current = provider.readText(workspace, snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
+            require(current.revision == appliedRevision) {
+                "Файл «${snapshot.relativePath}» изменился после пакетной операции. Ни один файл не был восстановлен."
+            }
+            ProjectBatchUndoFile(id, snapshot, current.revision, current.content)
+        }.sortedBy { it.snapshot.relativePath }
+        require(files.isNotEmpty()) { "Не найдены снимки этой пакетной операции." }
+        require(files.size <= MAX_FILES) { "Пакетная операция превышает допустимое число файлов." }
+        return ProjectBatchUndoPreview(workspace.id, operationId, files)
+    }
+
+    fun approveUndo(preview: ProjectBatchUndoPreview, userConfirmed: Boolean): ProjectBatchUndoApproval {
+        require(userConfirmed) { "Подтверждение общей отмены не получено." }
+        require(preview.files.isNotEmpty())
+        val nonce = UUID.randomUUID().toString()
+        undoGrants[nonce] = Grant(undoDigest(preview), clock() + APPROVAL_TTL_MILLIS)
+        return ProjectBatchUndoApproval(nonce)
+    }
+
+    /** Revalidates the complete group before the first write, then restores sequentially. */
+    fun undo(
+        workspace: ProjectWorkspace,
+        preview: ProjectBatchUndoPreview,
+        approval: ProjectBatchUndoApproval
+    ): ProjectBatchPatchResult {
+        require(preview.workspaceId == workspace.id) { "Операция относится к другому проекту." }
+        val grant = undoGrants.remove(approval.nonce)
+            ?: throw IllegalStateException("Подтверждение уже использовано или недействительно.")
+        require(grant.expiresAt >= clock() && grant.digest == undoDigest(preview)) {
+            "Подтверждение просрочено или данные операции изменились."
+        }
+        // All snapshots and all current revisions are checked before any file is written.
+        preview.files.forEach { item ->
+            val stored = requireNotNull(snapshotStore.get(workspace.id, item.snapshotId)) {
+                "Резервная копия файла «${item.snapshot.relativePath}» недоступна. Отмена всей группы остановлена."
+            }
+            require(stored.operationId == preview.operationId && stored.restoredAtMillis == null &&
+                stored.appliedRevision == item.snapshot.appliedRevision &&
+                stored.originalContent == item.snapshot.originalContent) {
+                "Запись истории для «${item.snapshot.relativePath}» изменилась. Отмена остановлена."
+            }
+            val latest = provider.readText(workspace, item.snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
+            require(latest.revision == item.expectedCurrentRevision && latest.content == item.currentContent &&
+                latest.revision == stored.appliedRevision) {
+                "Файл «${item.snapshot.relativePath}» изменился после предпросмотра. Ни один файл не был восстановлен."
+            }
+        }
+        val outcomes = mutableListOf<ProjectBatchFileOutcome>()
+        for (item in preview.files) {
+            try {
+                provider.writeText(
+                    workspace, item.snapshot.relativePath, item.snapshot.originalContent, item.expectedCurrentRevision
+                )
+                val restored = provider.readText(workspace, item.snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
+                require(restored.content == item.snapshot.originalContent) {
+                    "Проверка восстановленного содержимого не пройдена."
+                }
+                snapshotStore.markRestored(workspace.id, item.snapshotId, restored.revision)
+                outcomes += ProjectBatchFileOutcome(item.snapshot.relativePath, "RESTORED", "Исходное содержимое восстановлено и проверено.")
+            } catch (error: Exception) {
+                outcomes += ProjectBatchFileOutcome(
+                    item.snapshot.relativePath, "RESTORE_FAILED",
+                    error.message ?: "Ошибка при восстановлении файла."
+                )
+                preview.files.drop(outcomes.size).forEach { pending ->
+                    outcomes += ProjectBatchFileOutcome(
+                        pending.snapshot.relativePath, "NOT_ATTEMPTED",
+                        "Не записывался: предыдущий файл не удалось безопасно восстановить."
+                    )
+                }
+                val complete = outcomes.all { it.status == "RESTORED" }
+                return ProjectBatchPatchResult(
+                    ProjectBatchPatchStatus.RESTORATION_INCOMPLETE, outcomes,
+                    preview.files.map { it.snapshotId },
+                    "Общая отмена прервана. Часть файлов могла быть восстановлена; оставшиеся снимки сохранены. Проверь состояние каждого файла."
+                )
+            }
+        }
+        return ProjectBatchPatchResult(
+            ProjectBatchPatchStatus.RESTORED, outcomes, preview.files.map { it.snapshotId },
+            "Пакетная операция отменена. Восстановлены и проверены все файлы: ${outcomes.size}."
+        )
+    }
+
+    private fun undoDigest(preview: ProjectBatchUndoPreview): String = sha256(buildString {
+        append(preview.workspaceId).append('\u0000').append(preview.operationId).append('\u0000')
+        preview.files.forEach { item ->
+            append(item.snapshotId).append('\u0000').append(item.snapshot.relativePath).append('\u0000')
+            append(item.snapshot.appliedRevision).append('\u0000').append(item.expectedCurrentRevision).append('\u0000')
+            append(item.currentContent).append('\u0000').append(item.snapshot.originalContent).append('\u0000')
+        }
+    })
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun rollback(workspace: ProjectWorkspace, items: List<SavedOriginal>): List<ProjectBatchFileOutcome> =
         items.asReversed().map { item ->
