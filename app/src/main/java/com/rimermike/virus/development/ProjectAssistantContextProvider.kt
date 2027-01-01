@@ -14,8 +14,9 @@ class ProjectAssistantContextProvider(
         activeDocument: ProjectTextDocument? = null
     ): String? {
         val text = userText.trim()
+        val batchEditIntent = BATCH_EDIT_INTENT.containsMatchIn(text)
         val refersToActiveFile = activeDocument != null && ACTIVE_FILE_INTENT.containsMatchIn(text)
-        if (text.isBlank() || (!PROJECT_INTENT.containsMatchIn(text) && !refersToActiveFile)) return null
+        if (text.isBlank() || (!PROJECT_INTENT.containsMatchIn(text) && !refersToActiveFile && !batchEditIntent)) return null
 
         val projects = runCatching { store.list() }.getOrNull().orEmpty()
         if (projects.isEmpty()) {
@@ -28,7 +29,7 @@ class ProjectAssistantContextProvider(
         val selected = when {
             named.size == 1 -> named.single()
             named.size > 1 -> return "В запросе совпало несколько названий проектов. Попроси пользователя уточнить проект."
-            refersToActiveFile && activeProject != null -> projects.firstOrNull { it.id == activeProject.id }
+            (refersToActiveFile || batchEditIntent) && activeProject != null -> projects.firstOrNull { it.id == activeProject.id }
                 ?: return "Активный проект Code Workshop больше не зарегистрирован. Попроси пользователя выбрать проект заново."
             projects.size == 1 -> projects.single()
             else -> return "В Code Workshop зарегистрировано несколько проектов, но пользователь не указал однозначное название. Попроси выбрать проект и не делай предположений."
@@ -51,7 +52,7 @@ class ProjectAssistantContextProvider(
                 relatedPaths.forEach { append("• ").append(it).append("\n") }
             }
             append("\n")
-            if (BATCH_EDIT_INTENT.containsMatchIn(text)) {
+            if (batchEditIntent) {
                 append("Пользователь просит согласованно изменить несколько файлов проекта. Подготовь один пакет, а не отдельные несвязанные советы. ")
                 append("Используй только файлы, перечисленные ниже в контексте; если нужного файла нет или его содержимое неполное, не выдумывай его. ")
                 append("Верни также точный ID проекта, указанный здесь: ").append(selected.id).append(". ")
@@ -102,7 +103,7 @@ class ProjectAssistantContextProvider(
         const val BATCH_PROPOSAL_BEGIN = "<<<VIRUS_BATCH_PROPOSAL_BEGIN>>>"
         const val BATCH_PROPOSAL_END = "<<<VIRUS_BATCH_PROPOSAL_END>>>"
         const val FILE_PROPOSAL_END = "<<<VIRUS_FILE_PROPOSAL_END>>>"
-        private val BATCH_EDIT_INTENT = Regex("(?iu)(нескольк|всех файлах|по всему проекту|по проекту|согласованно|между файлами|многофайлов|рефакторинг проекта|обнови проект|измени проект)")
+        private val BATCH_EDIT_INTENT = Regex("(?iu)(нескольк|всех файлах|по всему проекту|согласованно|между файлами|взаимосвязан|многофайлов|рефакторинг проекта|рефакторни проект|обнови проект|измени проект|исправь проект|межмодул)")
         private val EDIT_FILE_INTENT = Regex(
             "(?iu)(исправь|измени|перепиши|дополни|рефактор|почини|добавь в (этот|открытый|текущий) файл|удали из (этого|открытого|текущего) файла)"
         )
