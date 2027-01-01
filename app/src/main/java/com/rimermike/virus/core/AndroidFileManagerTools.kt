@@ -9,7 +9,7 @@ import java.util.Locale
 private class AndroidSafWorkspace(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("virus_selected_document_tree", Context.MODE_PRIVATE)
-    fun root(): Uri? = prefs.getString("tree_uri", null)?.let(Uri::parse)
+    fun root(): Uri? = prefs.getString("tree_uri", null)?.let { Uri.parse(it) }
     fun remember(uri: Uri, flags: Int) {
         val grants = flags and (android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         try { app.contentResolver.takePersistableUriPermission(uri, grants) } catch (_: Exception) { }
@@ -35,7 +35,15 @@ private class AndroidSafWorkspace(context: Context) {
         }
         return uri.lastPathSegment ?: "без имени"
     }
-    fun mime(uri: Uri): String = app.contentResolver.getType(uri) ?: ""
+    fun mime(uri: Uri): String {
+        app.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (index >= 0) return cursor.getString(index) ?: ""
+            }
+        }
+        return app.contentResolver.getType(uri) ?: ""
+    }
     fun find(path: String): Uri {
         val tree = root() ?: throw IllegalStateException("Сначала выбери папку для файлового менеджера.")
         var current = rootDocument(tree)
@@ -67,8 +75,8 @@ private class AndroidSafWorkspace(context: Context) {
         val sourcePathNormalized = sourcePath.trim().trim('/')
         val destinationPathNormalized = destinationFolderPath.trim().trim('/')
         require(sourcePathNormalized.isNotEmpty()) { "Корневую папку нельзя копировать." }
-        require(destinationPathNormalized != sourcePathNormalized &&
-            !destinationPathNormalized.startsWith(sourcePathNormalized + "/")) {
+        require(!destinationPathNormalized.equals(sourcePathNormalized, true) &&
+            !destinationPathNormalized.startsWith(sourcePathNormalized + "/", true)) {
             "Нельзя копировать папку внутрь самой себя."
         }
         require(isDirectory(destination)) { "Папка назначения не найдена." }
