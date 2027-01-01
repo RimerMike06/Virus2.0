@@ -22,8 +22,7 @@ class AndroidNotificationTool(context: Context) : AssistantTool {
             when (action) {
                 "get", "status" -> ToolExecutionResult(
                     true,
-                    "Уведомления VIRUS: " + if (manager.areNotificationsEnabled()) "разрешены" else "заблокированы" +
-                        ". Состояние получено через NotificationManager.areNotificationsEnabled()."
+                    "Уведомления VIRUS: ${if (manager.areNotificationsEnabled()) "разрешены" else "заблокированы"}. Состояние получено через NotificationManager.areNotificationsEnabled()."
                 )
                 "open" -> {
                     val packageName = arguments["package"]?.trim().takeUnless { it.isNullOrBlank() } ?: app.packageName
