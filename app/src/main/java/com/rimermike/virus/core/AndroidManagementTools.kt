@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import java.util.Locale
 
-private abstract class AndroidManagementTool(protected val app: Context) : AssistantTool {
+abstract class AndroidManagementTool(protected val app: Context) : AssistantTool {
     protected fun failed(label: String, error: Exception) =
         ToolExecutionResult(false, "$label: ${error.message ?: error.javaClass.simpleName}")
 }
