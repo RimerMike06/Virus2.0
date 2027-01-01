@@ -222,6 +222,57 @@ class CodeWorkshopPanel(
     private fun hasUnsavedChanges(): Boolean =
         openedDocument?.content != null && editor.text?.toString() != openedDocument?.content
 
+    /**
+     * Displays a complete-file proposal from the assistant. Nothing is written
+     * until the user explicitly confirms against the document's original revision.
+     */
+    fun offerAiProposal(relativePath: String, proposedContent: String) {
+        val project = selectedProject
+        val original = openedDocument
+        if (project == null || original == null || original.relativePath != relativePath) {
+            showMessage("Предложение относится к другому файлу. Открой исходный файл и повтори запрос.")
+            return
+        }
+        if (proposedContent == original.content) {
+            showMessage("ИИ не предложил изменений: содержимое совпадает с исходным файлом.")
+            return
+        }
+        val preview = buildProposalPreview(original.content, proposedContent)
+        AlertDialog.Builder(context)
+            .setTitle("Предложение VIRUS • " + original.relativePath)
+            .setMessage(preview)
+            .setPositiveButton("Применить в редактор") { _, _ ->
+                editor.setText(proposedContent)
+                editor.setSelection(editor.text.length)
+                showMessage("Изменения загружены в редактор, но ещё не сохранены. Проверь их и нажми «Сохранить изменения».")
+            }
+            .setNegativeButton("Отклонить", null)
+            .show()
+    }
+
+    private fun buildProposalPreview(before: String, after: String): String {
+        val oldLines = before.lines()
+        val newLines = after.lines()
+        var prefix = 0
+        while (prefix < oldLines.size && prefix < newLines.size &&
+            oldLines[prefix] == newLines[prefix]) prefix++
+        var suffix = 0
+        while (suffix < oldLines.size - prefix && suffix < newLines.size - prefix &&
+            oldLines[oldLines.lastIndex - suffix] == newLines[newLines.lastIndex - suffix]) suffix++
+        val removed = oldLines.subList(prefix, oldLines.size - suffix)
+        val added = newLines.subList(prefix, newLines.size - suffix)
+        return buildString {
+            append("Изменения с ").append(prefix + 1).append("-й строки.\n")
+            append("− Удалено строк: ").append(removed.size).append("\n")
+            append("+ Добавлено строк: ").append(added.size).append("\n\n")
+            removed.take(MAX_PREVIEW_LINES).forEach { append("− ").append(it).append("\n") }
+            if (removed.size > MAX_PREVIEW_LINES) append("… ещё строк: ").append(removed.size - MAX_PREVIEW_LINES).append("\n")
+            added.take(MAX_PREVIEW_LINES).forEach { append("+ ").append(it).append("\n") }
+            if (added.size > MAX_PREVIEW_LINES) append("… ещё строк: ").append(added.size - MAX_PREVIEW_LINES).append("\n")
+            append("\nПолный текст будет помещён в редактор только после подтверждения. Сохранение на диск — отдельным действием.")
+        }
+    }
+
     private fun saveDocument() {
         val project = selectedProject ?: run {
             showMessage("Сначала выбери проект.")
@@ -281,5 +332,6 @@ class CodeWorkshopPanel(
 
     companion object {
         private const val MAX_EDITOR_BYTES = 256 * 1024
+        private const val MAX_PREVIEW_LINES = 80
     }
 }
