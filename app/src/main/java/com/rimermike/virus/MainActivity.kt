@@ -189,6 +189,16 @@ class MainActivity : Activity() {
                                     append("Decision Engine: сложная задача распознана автоматически.")
                                     append("\nПричины: ").append(route.reasons.joinToString("; "))
                                     append("\n\n").append(planned.title)
+                                    if (planned.chosenStrategy.isNotBlank()) {
+                                        append("\n\nВыбранная стратегия: ").append(planned.chosenStrategy)
+                                    }
+                                    if (planned.strategyRationale.isNotBlank()) {
+                                        append("\nПочему выбрана: ").append(planned.strategyRationale)
+                                    }
+                                    if (planned.alternativesConsidered.isNotEmpty()) {
+                                        append("\nРассмотренные альтернативы:")
+                                        planned.alternativesConsidered.forEach { append("\n• ").append(it) }
+                                    }
                                     append("\nШагов: ").append(planned.steps.size)
                                     append("\nКритерий успеха: ").append(planned.successCriteria)
                                     if (planned.cautions.isNotEmpty()) {
