@@ -181,6 +181,48 @@ class MainActivity : Activity() {
             }
         })
         chatPanel.addView(Button(this).apply {
+            text = "Мои автономные задачи"
+            setOnClickListener {
+                isEnabled = false
+                aiExecutor.execute {
+                    val tasks = try {
+                        (application as VirusApplication).taskStore.all()
+                            .sortedByDescending { it.updatedAtMillis }
+                            .take(10)
+                    } catch (error: Exception) {
+                        emptyList()
+                    }
+                    val report = if (tasks.isEmpty()) {
+                        "Сохранённых задач пока нет."
+                    } else {
+                        tasks.joinToString("\n\n--------------------\n\n") { task ->
+                            buildString {
+                                append(task.goal).append("\n")
+                                append("Статус: ").append(task.status.name)
+                                append(" • Шаг ").append((task.currentStep + 1).coerceAtMost(task.steps.size))
+                                    .append("/").append(task.steps.size)
+                                task.steps.forEachIndexed { index, step ->
+                                    append("\n").append(if (step.status.name == "SUCCEEDED") "✓" else if (step.status.name == "FAILED") "✗" else "•")
+                                        .append(" ").append(index + 1).append(". ").append(step.instruction)
+                                    step.lastResult?.takeIf { it.isNotBlank() }?.let { append("\n  ").append(it.take(240)) }
+                                }
+                                task.finalReport?.takeIf { it.isNotBlank() }?.let { append("\n\nИтог: ").append(it.take(500)) }
+                                append("\nID: ").append(task.id)
+                            }
+                        }
+                    }
+                    runOnUiThread {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Автономные задачи")
+                            .setMessage(report)
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
+        chatPanel.addView(Button(this).apply {
             text = "Очистить историю диалога"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
