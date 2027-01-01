@@ -208,14 +208,9 @@ private class AndroidSafWorkspace(context: Context) {
                 }
             }
             matches.isNotEmpty() -> null
-            else -> {
-                val created = createFolder(parentPath, requestedName, pinnedTree)
-                if (!isDirectory(created) || !name(created).equals(requestedName, ignoreCase = true)) {
-                    null
-                } else {
-                    ToolExecutionResult(true, "Папка «${name(created)}» не была создана ранее; VIRUS безопасно повторил подтверждённое действие.")
-                }
-            }
+            // Absence is not proof of non-execution: the folder may have been
+            // created and then moved or removed by another actor. Never replay here.
+            else -> null
         }
     } catch (_: Exception) {
         // Missing permission, changed workspace, stale parent or provider errors
@@ -256,12 +251,9 @@ private class AndroidSafWorkspace(context: Context) {
                 renamed.size > 1 -> null
                 renamed.size == 1 && sameDocumentId(renamed.single(), pinned) ->
                     ToolExecutionResult(true, "Переименование подтверждено проверкой исходного объекта.")
-                oldObject != null && sameDocumentId(oldObject, pinned) && renamed.isEmpty() -> {
-                    val result = rename(oldPath, newName, tree)
-                    if (sameDocumentId(result, pinned) && name(result).equals(newName, true))
-                        ToolExecutionResult(true, "Переименование безопасно завершено после восстановления.")
-                    else null
-                }
+                // The original path still existing does not prove that rename
+                // never happened; an external actor may have changed it back.
+                oldObject != null && sameDocumentId(oldObject, pinned) && renamed.isEmpty() -> null
                 else -> null
             }
         } catch (_: Exception) { null }
@@ -283,10 +275,9 @@ private class AndroidSafWorkspace(context: Context) {
                 matches.size > 1 -> null
                 matches.size == 1 && sameDocumentId(matches.single(), pinned) && sourceNow == null ->
                     ToolExecutionResult(true, "Перемещение подтверждено: исходный объект найден в папке назначения.")
-                sourceNow != null && sameDocumentId(sourceNow, pinned) && matches.isEmpty() -> {
-                    val result = move(sourcePath, destinationPath, tree)
-                    if (sameDocumentId(result, pinned)) ToolExecutionResult(true, "Перемещение безопасно завершено после восстановления.") else null
-                }
+                // The source still being present is not a durable proof that
+                // this move was never applied and later reversed. Do not replay.
+                sourceNow != null && sameDocumentId(sourceNow, pinned) && matches.isEmpty() -> null
                 else -> null
             }
         } catch (_: Exception) { null }
@@ -309,10 +300,9 @@ private class AndroidSafWorkspace(context: Context) {
             val currentIds = currentChildren.map { it.toString() }.toSet()
             val added = currentChildren.filter { it.toString() !in before }
             if (currentIds == before) {
-                val copied = copy(sourcePath, destinationPath, arguments["name"], tree)
-                if (!isDirectory(source) && !isDirectory(copied) && sha256(source) == sha256(copied))
-                    ToolExecutionResult(true, "Копирование безопасно завершено после проверки SHA-256.")
-                else null
+                // A prior copy may have been removed after execution. An unchanged
+                // directory snapshot cannot prove that the operation never happened.
+                null
             } else if (added.size == 1 && !isDirectory(source) && !isDirectory(added.single())) {
                 if (sha256(source) == sha256(added.single()))
                     ToolExecutionResult(true, "Новый объект в папке назначения совпадает с исходным файлом по SHA-256; повтор не выполнялся.")
@@ -338,12 +328,11 @@ private class AndroidSafWorkspace(context: Context) {
                 // another app or user may have moved/deleted them after approval.
                 // Without a durable per-object deletion receipt, keep the outcome unknown.
                 current.all { it == null } -> null
+                // Even matching objects may have been restored after a partial or
+                // complete delete. Without durable per-object receipts, never replay.
                 current.all { it != null } && current.indices.all { i ->
                     sameDocumentId(current[i]!!, pinned[i]) && resourceIdentity(current[i]!!) == identities[i]
-                } -> {
-                    val deleted = deleteMany(paths, tree)
-                    ToolExecutionResult(true, "Пакетное удаление безопасно завершено после восстановления: $deleted объектов.")
-                }
+                } -> null
                 else -> null
             }
         } catch (_: Exception) { null }
