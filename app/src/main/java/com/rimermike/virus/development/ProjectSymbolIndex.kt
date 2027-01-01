@@ -165,9 +165,9 @@ object ProjectSymbolIndexer {
     private val IMPORT_PACKAGE = Regex("^import\\s+(?:static\\s+)?([A-Za-z_][\\w.*]*(?:\\.[A-Za-z_*][\\w*]*)*)")
     private val PY_FROM = Regex("^from\\s+([\\w.]+)\\s+import\\b")
     private val PY_IMPORT = Regex("^import\\s+([\\w.]+)")
-    private val JS_FROM = Regex("""^import\\b.*?\\sfrom\\s*["']([^"']+)["']""")
-    private val JS_REQUIRE = Regex("""(?:require\\s*\\(\\s*|import\\s*\\(\\s*)["']([^"']+)["']""")
-    private val CPP_INCLUDE = Regex("""^#include\\s*[<"]([^>"]+)[>"]""")
+    private val JS_FROM = Regex("""^import\b.*?\sfrom\s*["']([^"']+)["']""")
+    private val JS_REQUIRE = Regex("""(?:require\s*\(\s*|import\s*\(\s*)["']([^"']+)["']""")
+    private val CPP_INCLUDE = Regex("""^#include\s*[<"]([^>"]+)[>"]""")
     private val JVM_DECLARATION = Regex(
         "^(?:(?:public|protected|private|internal|abstract|open|final|sealed|data|static|suspend|inline|override|lateinit|const)\\s+)*(class|interface|object|enum\\s+class|fun|val|var|typealias|record|enum)\\s+(?:<[^>]+>\\s*)?([A-Za-z_][A-Za-z0-9_]*)"
     )
