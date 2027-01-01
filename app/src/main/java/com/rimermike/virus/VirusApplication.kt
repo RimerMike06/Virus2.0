@@ -76,6 +76,9 @@ class VirusApplication : Application() {
         val text = command.trim()
         require(text.isNotBlank()) { "Голосовая команда пуста." }
         val lower = text.lowercase()
+        if (pendingVoiceApproval() != null) {
+            return "У VIRUS уже есть действие, ожидающее подтверждения. Открой приложение и сначала реши, выполнять ли его."
+        }
         val planOnly = listOf("составь план", "создай план", "спланируй").any { lower.startsWith(it) }
         val explicitExecution = listOf(
             "выполни автономную задачу", "запусти автономную задачу",
@@ -87,6 +90,9 @@ class VirusApplication : Application() {
             val details = buildString {
                 append("План: ").append(plan.title)
                 append(". Шагов: ").append(plan.steps.size)
+                plan.steps.forEachIndexed { index, step ->
+                    append(". Шаг ").append(index + 1).append(": ").append(step)
+                }
                 append(". Критерий успеха: ").append(plan.successCriteria)
                 if (plan.cautions.isNotEmpty()) append(". Важные ограничения: ").append(plan.cautions.joinToString("; "))
             }
@@ -97,9 +103,6 @@ class VirusApplication : Application() {
             AutonomousTaskWorker.enqueue(this, task.id)
             return details + ". Задача сохранена и поставлена в очередь WorkManager. " +
                 "Действия с побочными эффектами будут остановлены до отдельного подтверждения."
-        }
-        if (pendingVoiceApproval() != null) {
-            return "У VIRUS уже есть действие, ожидающее подтверждения. Открой приложение и сначала реши, выполнять ли его."
         }
         val reply = taskAssistant.reply(text, toolRegistry)
         reply.pendingToolApproval?.let { proposal ->
