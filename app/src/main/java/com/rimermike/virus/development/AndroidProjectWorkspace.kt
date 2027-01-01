@@ -54,8 +54,8 @@ class AndroidProjectWorkspaceStore(context: Context) : ProjectWorkspaceStore {
                 persistRaw(stored)
                 stored
             }
-        } catch (_: Exception) {
-            return emptyList()
+        } catch (error: Exception) {
+            throw IllegalStateException("Не удалось расшифровать список проектов; данные не перезаписаны.", error)
         }
         return try {
             val array = JSONArray(plaintext)
@@ -79,8 +79,8 @@ class AndroidProjectWorkspaceStore(context: Context) : ProjectWorkspaceStore {
                     }.getOrNull()?.let(::add)
                 }
             }
-        } catch (_: Exception) {
-            emptyList()
+        } catch (error: Exception) {
+            throw IllegalStateException("Не удалось прочитать список проектов; данные не перезаписаны.", error)
         }
     }
 
@@ -210,7 +210,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         require(bytes.size <= MAX_DOCUMENT_BYTES) { "Файл превышает лимит записи 1 МиБ." }
         require(bytes.none { it == 0.toByte() }) { "Нулевые байты в текстовых файлах запрещены." }
         val tree = treeFor(workspace)
-        val existing = runCatching { find(workspace, path, tree) }.getOrNull()
+        val existing = findOrNull(workspace, path, tree)
 
         val target = if (expectedRevision == null) {
             require(existing == null) { "Файл уже существует. Обновление требует актуальной ревизии." }
@@ -244,7 +244,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
     override fun createDirectory(workspace: ProjectWorkspace, relativePath: String): ProjectEntry {
         val path = ProjectPathPolicy.normalizeRelativePath(relativePath)
         val tree = treeFor(workspace)
-        require(runCatching { find(workspace, path, tree) }.isFailure) {
+        require(findOrNull(workspace, path, tree) == null) {
             "Объект с таким путём уже существует."
         }
         val parentPath = path.substringBeforeLast('/', "")
@@ -257,8 +257,9 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
             DocumentsContract.Document.MIME_TYPE_DIR,
             name
         ) ?: throw IllegalStateException("Android не создал папку.")
-        val metadata = queryMetadata(tree, created)
-        return ProjectEntry(path, true, metadata.size, metadata.modifiedAtMillis, metadata.revision)
+        // SAF does not guarantee immediate metadata visibility from every provider.
+        // The created URI is confirmed; later listing will retrieve provider metadata.
+        return ProjectEntry(path, true)
     }
 
     private data class ChildMetadata(
@@ -308,6 +309,18 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
         return current
     }
 
+    private fun findOrNull(workspace: ProjectWorkspace, relativePath: String, tree: Uri): Uri? {
+        val normalized = ProjectPathPolicy.normalizeRelativePath(relativePath)
+        var current = rootDocument(tree)
+        for (segment in normalized.split('/')) {
+            val matches = queryChildren(tree, current).filter { it.name == segment }
+            if (matches.isEmpty()) return null
+            require(matches.size == 1) { "В папке обнаружены неоднозначные имена: $segment" }
+            current = matches.single().uri
+        }
+        return current
+    }
+
     private fun queryChildren(tree: Uri, parent: Uri): List<ChildMetadata> {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             tree,
@@ -331,6 +344,9 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
                 "Поставщик документов вернул неполные метаданные."
             }
             while (cursor.moveToNext()) {
+                require(result.size < MAX_DIRECTORY_ENTRIES) {
+                    "В папке слишком много элементов для одного просмотра."
+                }
                 val id = cursor.getString(idColumn) ?: continue
                 val name = cursor.getString(nameColumn) ?: continue
                 val mime = cursor.getString(mimeColumn).orEmpty()
@@ -341,14 +357,6 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
             }
         } ?: throw IllegalStateException("Поставщик документов не вернул содержимое папки.")
         return result
-    }
-
-    private fun queryMetadata(tree: Uri, document: Uri): ChildMetadata {
-        val parentId = DocumentsContract.getDocumentId(document).substringBeforeLast('/', "")
-        val parent = if (parentId.isEmpty()) rootDocument(tree)
-            else DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
-        return queryChildren(tree, parent).singleOrNull { it.uri == document }
-            ?: throw IllegalStateException("Не удалось прочитать метаданные созданного объекта.")
     }
 
     private fun isDirectory(document: Uri): Boolean =
@@ -416,6 +424,7 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
     companion object {
         const val PROVIDER_ID = "android.saf.tree.v1"
         const val MAX_DOCUMENT_BYTES = 1_048_576
+        private const val MAX_DIRECTORY_ENTRIES = 5_000
         private val SOURCE_EXTENSIONS = setOf(
             "kt", "java", "py", "js", "ts", "tsx", "jsx", "html", "css", "scss",
             "json", "xml", "yaml", "yml", "toml", "gradle", "kts", "properties",
