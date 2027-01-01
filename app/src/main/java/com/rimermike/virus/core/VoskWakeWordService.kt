@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -26,6 +27,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.URL
 import java.util.Locale
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 import java.util.zip.ZipInputStream
@@ -57,6 +59,13 @@ class VoskWakeWordService : Service(), RecognitionListener {
                 val languageResult = tts?.setLanguage(Locale("ru"))
                 ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) = resumeListeningAfterCommand()
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) = resumeListeningAfterCommand()
+                    override fun onError(utteranceId: String?, errorCode: Int) = resumeListeningAfterCommand()
+                })
             }
         }
     }
@@ -132,15 +141,17 @@ class VoskWakeWordService : Service(), RecognitionListener {
         val connection = (URL(MODEL_URL).openConnection() as HttpsURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 60_000
-            instanceFollowRedirects = false
+            instanceFollowRedirects = true
             requestMethod = "GET"
         }
         try {
             connection.connect()
+            require(connection.url.protocol.equals("https", true)) { "Загрузка модели перенаправлена на небезопасное соединение." }
             require(connection.responseCode == 200) { "Сервер модели вернул HTTP ${connection.responseCode}." }
-            require(connection.contentLengthLong <= MAX_ARCHIVE_BYTES || connection.contentLengthLong < 0) {
-                "Архив модели превышает допустимый размер."
+            require(connection.contentLengthLong in 1..MAX_ARCHIVE_BYTES) {
+                "Размер архива модели неизвестен или превышает допустимый предел."
             }
+            val digest = MessageDigest.getInstance("SHA-256")
             connection.inputStream.use { input ->
                 BufferedOutputStream(FileOutputStream(archive)).use { output ->
                     val buffer = ByteArray(16 * 1024)
@@ -150,10 +161,17 @@ class VoskWakeWordService : Service(), RecognitionListener {
                         if (count < 0) break
                         total += count
                         require(total <= MAX_ARCHIVE_BYTES) { "Архив модели слишком большой." }
+                        digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
+                    require(total == connection.contentLengthLong) { "Загрузка архива модели завершилась не полностью." }
                 }
             }
+            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+            require(actualHash.equals(MODEL_SHA256, true)) { "Контрольная сумма русской модели Vosk не совпала. Архив удалён." }
+        } catch (error: Exception) {
+            archive.delete()
+            throw error
         } finally {
             connection.disconnect()
         }
@@ -242,6 +260,12 @@ class VoskWakeWordService : Service(), RecognitionListener {
     private fun processRecognizedCommand(command: String) {
         if (command.isBlank() || processingCommand) return
         processingCommand = true
+        awaitingCommand = false
+        commandTimeout?.let(mainHandler::removeCallbacks)
+        commandTimeout = null
+        // Pause microphone capture while the assistant works and speaks, preventing
+        // the microphone from transcribing VIRUS's own TTS response as a new command.
+        runCatching { speechService?.stop() }
         updateNotification("Распознал команду локально. VIRUS обрабатывает её…")
         worker.execute {
             val response = try {
@@ -249,11 +273,27 @@ class VoskWakeWordService : Service(), RecognitionListener {
             } catch (error: Exception) {
                 "Не удалось обработать голосовую команду: ${error.message ?: error.javaClass.simpleName}"
             }
-            updateNotification("Последняя команда: ${command.take(80)}")
-            if (ttsReady) {
-                tts?.speak(response.take(MAX_SPOKEN_CHARS), TextToSpeech.QUEUE_FLUSH, null, "virus-voice-result")
+            updateNotification("Команда обработана. Ответ озвучивается…")
+            if (ttsReady && tts != null) {
+                val result = tts?.speak(response.take(MAX_SPOKEN_CHARS), TextToSpeech.QUEUE_FLUSH, null, "virus-voice-result")
+                if (result == TextToSpeech.ERROR) resumeListeningAfterCommand()
+            } else {
+                resumeListeningAfterCommand()
             }
+        }
+    }
+
+    private fun resumeListeningAfterCommand() {
+        mainHandler.post {
+            if (stopped) return@post
             processingCommand = false
+            try {
+                speechService?.startListening(this)
+                updateNotification("Слушаю локально. Ключевое слово: «$wakeWord».")
+            } catch (error: Exception) {
+                updateNotification("Не удалось возобновить микрофон: ${error.message ?: error.javaClass.simpleName}")
+                stopSelf()
+            }
         }
     }
 
@@ -358,7 +398,8 @@ class VoskWakeWordService : Service(), RecognitionListener {
         const val DEFAULT_WAKE_WORD = "Вирус"
         private const val CHANNEL_ID = "virus_wake_word"
         private const val NOTIFICATION_ID = 2307
-        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
+        private const val MODEL_URL = "https://huggingface.co/rhasspy/vosk-models/resolve/e7ac2109d134b5f2404ba95389b2fb51916d4cab/ru/vosk-model-small-ru-0.22.zip"
+        private const val MODEL_SHA256 = "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
         private const val MODEL_ARCHIVE_ROOT = "vosk-model-small-ru-0.22"
         private const val MODEL_DIRECTORY = "vosk-model-small-ru-0.22"
         private const val SAMPLE_RATE = 16_000.0f
