@@ -1,6 +1,7 @@
 package com.rimermike.virus
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -72,6 +73,34 @@ class TerminalActivity : Activity() {
         row.addView(command, LinearLayout.LayoutParams(0, dp(48), 1f))
         row.addView(Button(this).apply { text = "Выполнить"; setOnClickListener { executeCommand() } })
         root.addView(row)
+        root.addView(Button(this).apply {
+            text = "Запустить безопасный сценарий"
+            setOnClickListener {
+                val scriptInput = EditText(this@TerminalActivity).apply {
+                    hint = "Одна разрешённая команда на строку"
+                    minLines = 4
+                    maxLines = 8
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                }
+                AlertDialog.Builder(this@TerminalActivity)
+                    .setTitle("Ограниченный сценарий")
+                    .setMessage("До 10 команд. Каждая команда проверяется отдельно. Shell-синтаксис, цепочки и запись файлов запрещены.")
+                    .setView(scriptInput)
+                    .setPositiveButton("Выполнить") { _, _ ->
+                        val lines = scriptInput.text.toString().lineSequence()
+                            .map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                        if (lines.isEmpty()) return@setPositiveButton
+                        append("\\n$ script ( ${lines.size} команд )\\n")
+                        executor.execute {
+                            val result = TerminalCommandRunner(filesDir).runScript(lines)
+                            runOnUiThread { append(result + "\\n\\n$ ") }
+                        }
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+        })
         root.addView(Button(this).apply {
             text = "Очистить экран"
             setOnClickListener { output.text = "$ "; }
