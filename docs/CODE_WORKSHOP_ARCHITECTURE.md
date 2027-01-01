@@ -191,17 +191,17 @@ This is a foundation, not a complete project editor. Stage 2 now includes bounde
 - Add project metadata persistence and project discovery.
 - Keep the implementation independent from any specific compiler or remote provider.
 
-### Stage 2 — Source editing
+### Stage 2 — Project understanding foundation (partially implemented)
+- Detect common project types and source languages from bounded project-tree inspection.
+- Skip common generated/dependency directories and cap directory, file, depth, and source-context budgets.
+- Select and read a bounded set of relevant UTF-8 project documents without executing project code.
+- Show the analysis summary in the existing Code Workshop project list and persist detected project kind/inspection time.
+- Remaining: persistent symbol/import index, assistant/planner context injection, structured patching, snapshots, and revision-aware change previews.
 
-- Add bounded text read/write operations.
-- Add revision-aware patch application and snapshots.
+### Stage 3 — Source editing and assistant integration
+- Feed bounded, relevant project context into the existing assistant/planner through an explicit project-scoped context boundary.
+- Add revision-aware patch application and recoverable snapshots.
 - Expose project operations through the existing tool registry with risk classifications.
-
-### Stage 3 — Project understanding
-
-- Detect project types and languages.
-- Index project structure and relevant source metadata.
-- Feed bounded, relevant context into the existing planner and assistant.
 
 ### Stage 4 — Toolchain and Terminal 2.0
 
