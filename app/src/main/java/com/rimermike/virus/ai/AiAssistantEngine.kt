@@ -143,7 +143,7 @@ class AiAssistantEngine(
             )
 
             response.toolCalls.take(MAX_TOOL_CALLS_PER_ROUND).forEach { call ->
-                val toolId = ToolKnowledgeCatalog.toolIdForFunction(call.functionName)
+                val toolId = ToolKnowledgeCatalog.toolIdForFunction(call.functionName, registry.descriptors())
                 val args = call.arguments.toStringMap()
                 val descriptor = toolId?.let { id -> registry.descriptors().firstOrNull { it.id == id } }
                 val result = when {
