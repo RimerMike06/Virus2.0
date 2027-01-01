@@ -61,7 +61,8 @@ class MainActivity : Activity() {
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext)) }
-    private val taskPlanner by lazy { TaskPlanner(providerClient) }\n    private val skillStore by lazy { SkillStore(applicationContext) }
+    private val taskPlanner by lazy { TaskPlanner(providerClient) }
+    private val skillStore by lazy { SkillStore(applicationContext) }
     private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
