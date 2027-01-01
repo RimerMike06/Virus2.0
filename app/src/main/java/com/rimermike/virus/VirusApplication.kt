@@ -163,6 +163,15 @@ class VirusApplication : Application() {
         // Import all legacy task states once. The old preferences are deliberately
         // retained as a recovery source; nothing is deleted during migration.
         taskStore.importLegacy(SharedPreferencesAutonomousTaskStore(this))
+
+        // Recover tasks persisted before a process was stopped but not yet
+        // completed by WorkManager. Approval-waiting tasks remain paused.
+        taskStore.pending()
+            .filter { it.status == com.rimermike.virus.core.AutonomousTaskStatus.QUEUED ||
+                it.status == com.rimermike.virus.core.AutonomousTaskStatus.RUNNING }
+            .forEach { task ->
+                runCatching { AutonomousTaskWorker.enqueue(this, task.id) }
+            }
     }
 
     companion object {
