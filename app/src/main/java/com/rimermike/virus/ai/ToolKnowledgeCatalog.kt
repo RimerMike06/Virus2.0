@@ -100,11 +100,7 @@ object ToolKnowledgeCatalog {
      * Risk labels alone are insufficient because some legacy descriptors are
      * marked SAFE even when their arguments can change device state.
      */
-    fun mayAutoExecute(
-        toolId: String,
-        arguments: Map<String, String>,
-        risk: ActionRisk
-    ): Boolean {
+    fun mayAutoExecute(toolId: String, arguments: Map<String, String>, risk: ActionRisk): Boolean {
         if (risk != ActionRisk.SAFE || toolId !in automaticReadOnlyTools) return false
         return when (toolId) {
             "android.clipboard_read", "android.file_read" -> arguments.isEmpty()
@@ -112,23 +108,31 @@ object ToolKnowledgeCatalog {
             "android.file_search" -> arguments.keys.all { it == "query" } && !arguments["query"].isNullOrBlank()
             "android.app_info" -> arguments.keys.all { it == "app" } && !arguments["app"].isNullOrBlank()
             "android.volume" -> arguments.keys.all { it == "stream" || it == "action" } &&
-                arguments["action"].let { it == null || it.equals("get", true) } &&
-                arguments["stream"].let { it == null || it.lowercase() in setOf("media", "ring", "alarm", "notification", "system") }
+                (arguments["action"] == null || arguments["action"].equals("get", true)) &&
+                (arguments["stream"] == null || arguments["stream"]!!.lowercase() in setOf("media", "ring", "alarm", "notification", "system"))
             "android.brightness" -> arguments.keys.all { it == "action" } &&
-                arguments["action"].let { it == null || it.equals("get", true) }
+                (arguments["action"] == null || arguments["action"].equals("get", true))
             "android.sound_mode" -> arguments.isEmpty()
             "android.notifications" -> arguments.keys.all { it == "action" } &&
-                arguments["action"].let { it == null || it.equals("get", true) }
+                (arguments["action"] == null || arguments["action"].equals("get", true))
             "android.dnd" -> arguments.keys.all { it == "mode" } &&
-                arguments["mode"].let { it == null || it.equals("get", true) }
+                (arguments["mode"] == null || arguments["mode"].equals("get", true))
             "network.wifi" -> arguments.keys.all { it == "action" } &&
-                arguments["action"].let { it == null || it.equals("get", true) }
+                (arguments["action"] == null || arguments["action"].equals("get", true))
             "terminal.read_only" -> {
                 val command = arguments["command"]?.trim().orEmpty()
                 val executable = command.substringBefore(' ').lowercase()
                 val safeCommands = setOf("pwd", "ls", "cat", "head", "tail", "grep", "find", "stat", "wc", "du", "date", "uname", "getprop", "df", "ps", "id", "help")
-                command.isNotBlank() && arguments.keys == setOf("command") && executable in safeCommands &&
-                    command.none { it in listOf(';', '|', '&', '
+                arguments.keys == setOf("command") && command.isNotBlank() && executable in safeCommands &&
+                    command.none { it == ';' || it == '|' || it == '&' || it == '$' || it == '>' || it == '<' || it.code == 96 || it.code < 32 }
+            }
+            "network.diagnostics", "android.device_info", "android.app_list",
+            "android.battery", "android.memory", "android.storage", "android.cpu",
+            "android.thermal", "android.sensors", "android.network" -> arguments.isEmpty()
+            else -> false
+        }
+    }
+
     fun render(descriptors: List<AssistantToolDescriptor>): String = buildString {
         appendLine("КАТАЛОГ ИНСТРУМЕНТОВ VIRUS")
         appendLine("Это перечень инструментов, реально зарегистрированных в текущем запуске приложения. Используй только перечисленные ID и не выдумывай отсутствующие возможности.")
