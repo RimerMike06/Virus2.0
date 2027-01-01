@@ -319,4 +319,20 @@ class AndroidToolRoutingTest {
         assertEquals("alarms", received?.get("mode"))
     }
 
+
+    @Test fun wifiStatusRequestRoutesToWifiTool() {
+        var received: Map<String, String>? = null
+        val wifi = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("network.wifi", "wifi", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "wifi-status")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(wifi) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Проверь Wi-Fi.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("get", received?.get("action"))
+    }
+
 }
