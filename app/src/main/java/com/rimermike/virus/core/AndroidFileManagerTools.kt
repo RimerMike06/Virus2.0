@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.util.Locale
+import java.security.MessageDigest
 
 private class AndroidSafWorkspace(context: Context) {
     private val app = context.applicationContext
@@ -115,6 +116,22 @@ private class AndroidSafWorkspace(context: Context) {
                 "Папка с таким именем уже существует; создание не требуется."
             }
         }
+        if (operation == "file_rename") {
+            val requestedName = arguments["name"].orEmpty()
+            require(validName(requestedName)) { "Недопустимое имя объекта." }
+            require(children(parentOf(targets.single(), tree), tree).none {
+                it != targets.single() && name(it).equals(requestedName, ignoreCase = true)
+            }) { "Объект с таким именем уже существует." }
+        }
+        if (operation == "file_copy" || operation == "file_move") {
+            val source = targets[0]
+            val destination = targets[1]
+            require(isDirectory(destination)) { "Папка назначения не найдена." }
+            val requestedName = if (operation == "file_copy") arguments["name"].takeUnless { it.isNullOrBlank() } ?: name(source) else name(source)
+            require(children(destination, tree).none { name(it).equals(requestedName, ignoreCase = true) }) {
+                "Объект с таким именем уже есть в папке назначения."
+            }
+        }
         val label = when (operation) {
             "folder_create" -> "${name(targets.single())} / ${arguments["name"].orEmpty()} (новая папка)"
             "file_rename" -> "${name(targets.single())} → ${arguments["name"].orEmpty()}"
@@ -200,6 +217,131 @@ private class AndroidSafWorkspace(context: Context) {
         // Missing permission, changed workspace, stale parent or provider errors
         // are not evidence that the operation did not happen.
         null
+    }
+
+    private fun parentPath(path: String): String = path.trim().trim('/').substringBeforeLast('/', "")
+
+    private fun sha256(uri: Uri): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        app.contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        } ?: throw IllegalStateException("Не удалось прочитать файл для проверки.")
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sameDocumentId(first: Uri, second: Uri): Boolean =
+        runCatching { DocumentsContract.getDocumentId(first) == DocumentsContract.getDocumentId(second) }.getOrDefault(false)
+
+    fun recoverRename(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? {
+        return try {
+            val tree = Uri.parse(arguments["__virus_workspace_tree"] ?: return null)
+            require(root()?.toString() == tree.toString())
+            val oldPath = arguments["path"].orEmpty()
+            val newName = arguments["name"].orEmpty()
+            if (!validName(newName)) return null
+            val pinned = Uri.parse(arguments["__virus_target_uris"]?.lineSequence()?.firstOrNull() ?: return null)
+            val parent = find(parentPath(oldPath), tree)
+            val oldObject = runCatching { find(oldPath, tree) }.getOrNull()
+            val renamed = children(parent, tree).filter { name(it).equals(newName, true) }
+            when {
+                renamed.size > 1 -> null
+                renamed.size == 1 && sameDocumentId(renamed.single(), pinned) ->
+                    ToolExecutionResult(true, "Переименование подтверждено проверкой исходного объекта.")
+                oldObject != null && sameDocumentId(oldObject, pinned) && renamed.isEmpty() -> {
+                    val result = rename(oldPath, newName, tree)
+                    if (sameDocumentId(result, pinned) && name(result).equals(newName, true))
+                        ToolExecutionResult(true, "Переименование безопасно завершено после восстановления.")
+                    else null
+                }
+                else -> null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    fun recoverMove(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? {
+        return try {
+            val tree = Uri.parse(arguments["__virus_workspace_tree"] ?: return null)
+            require(root()?.toString() == tree.toString())
+            val sourcePath = arguments["source"].orEmpty()
+            val destinationPath = arguments["destination"].orEmpty()
+            val pinned = Uri.parse(arguments["__virus_target_uris"]?.lineSequence()?.firstOrNull() ?: return null)
+            val destination = find(destinationPath, tree)
+            if (!isDirectory(destination)) return null
+            val sourceName = name(pinned)
+            val sourceNow = runCatching { find(sourcePath, tree) }.getOrNull()
+            val matches = children(destination, tree).filter { name(it).equals(sourceName, true) }
+            when {
+                matches.size > 1 -> null
+                matches.size == 1 && sameDocumentId(matches.single(), pinned) && sourceNow == null ->
+                    ToolExecutionResult(true, "Перемещение подтверждено: исходный объект найден в папке назначения.")
+                sourceNow != null && sameDocumentId(sourceNow, pinned) && matches.isEmpty() -> {
+                    val result = move(sourcePath, destinationPath, tree)
+                    if (sameDocumentId(result, pinned)) ToolExecutionResult(true, "Перемещение безопасно завершено после восстановления.") else null
+                }
+                else -> null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    fun recoverCopy(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? {
+        return try {
+            val tree = Uri.parse(arguments["__virus_workspace_tree"] ?: return null)
+            require(root()?.toString() == tree.toString())
+            val sourcePath = arguments["source"].orEmpty()
+            val destinationPath = arguments["destination"].orEmpty()
+            val source = find(sourcePath, tree)
+            val destination = find(destinationPath, tree)
+            val sourcePinned = Uri.parse(arguments["__virus_target_uris"]?.lineSequence()?.firstOrNull() ?: return null)
+            val destinationPinned = Uri.parse(arguments["__virus_target_uris"]?.lineSequence()?.drop(1)?.firstOrNull() ?: return null)
+            if (!sameDocumentId(source, sourcePinned) || !sameDocumentId(destination, destinationPinned) || !isDirectory(destination)) return null
+            val expectedName = arguments["name"].takeUnless { it.isNullOrBlank() } ?: name(source)
+            val matches = children(destination, tree).filter { name(it).equals(expectedName, true) }
+            if (matches.size > 1) return null
+            if (matches.size == 1) {
+                val copied = matches.single()
+                if (isDirectory(source) || isDirectory(copied)) return null
+                if (lastModifiedMillis(copied)?.let { it >= claimedAtMillis } != true) return null
+                if (sha256(source) == sha256(copied))
+                    ToolExecutionResult(true, "Копия обнаружена и сверена по SHA-256; повторное копирование не выполнялось.")
+                else null
+            } else {
+                val copied = copy(sourcePath, destinationPath, arguments["name"], tree)
+                if (!isDirectory(source) && !isDirectory(copied) && sha256(source) == sha256(copied))
+                    ToolExecutionResult(true, "Копирование безопасно завершено после проверки SHA-256.")
+                else null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    fun recoverBatchDelete(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? {
+        return try {
+            val tree = Uri.parse(arguments["__virus_workspace_tree"] ?: return null)
+            require(root()?.toString() == tree.toString())
+            val paths = arguments["paths"].orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                .sortedByDescending { it.count { ch -> ch == '/' } }
+            val pinned = arguments["__virus_target_uris"]?.split('\n').orEmpty().map { Uri.parse(it) }
+            val identities = arguments["__virus_target_identities"]?.split('\n').orEmpty().map {
+                String(java.util.Base64.getUrlDecoder().decode(it), Charsets.UTF_8)
+            }
+            if (paths.isEmpty() || paths.size != pinned.size || paths.size != identities.size) return null
+            val current = paths.map { path -> runCatching { find(path, tree) }.getOrNull() }
+            when {
+                current.all { it == null } ->
+                    ToolExecutionResult(true, "Все объекты из подтверждённого списка отсутствуют; удаление завершено.")
+                current.all { it != null } && current.indices.all { i ->
+                    sameDocumentId(current[i]!!, pinned[i]) && resourceIdentity(current[i]!!) == identities[i]
+                } -> {
+                    val deleted = deleteMany(paths, tree)
+                    ToolExecutionResult(true, "Пакетное удаление безопасно завершено после восстановления: $deleted объектов.")
+                }
+                else -> null
+            }
+        } catch (_: Exception) { null }
     }
 
     fun createFolder(parentPath: String, folderName: String, tree: Uri? = root()): Uri {
@@ -348,6 +490,9 @@ class AndroidFileRenameTool(context: Context) : AssistantTool {
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
         workspace.bindApprovalArguments(arguments, "file_rename")
 
+    override fun recoverInterruptedExecution(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? =
+        workspace.recoverRename(arguments, claimedAtMillis)
+
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_rename", "Rename one object inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -366,6 +511,9 @@ class AndroidFileCopyTool(context: Context) : AssistantTool {
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
         workspace.bindApprovalArguments(arguments, "file_copy")
 
+    override fun recoverInterruptedExecution(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? =
+        workspace.recoverCopy(arguments, claimedAtMillis)
+
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_copy", "Copy one file or folder inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -383,6 +531,9 @@ class AndroidFileCopyTool(context: Context) : AssistantTool {
 class AndroidFileMoveTool(context: Context) : AssistantTool {
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
         workspace.bindApprovalArguments(arguments, "file_move")
+
+    override fun recoverInterruptedExecution(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? =
+        workspace.recoverMove(arguments, claimedAtMillis)
 
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_move", "Move one file or folder inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
@@ -412,6 +563,9 @@ class AndroidFileSearchTool(context: Context) : AssistantTool {
 class AndroidFileBatchDeleteTool(context: Context) : AssistantTool {
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
         workspace.bindApprovalArguments(arguments, "file_batch_delete")
+
+    override fun recoverInterruptedExecution(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? =
+        workspace.recoverBatchDelete(arguments, claimedAtMillis)
 
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_batch_delete", "Delete 1 to 50 exact relative paths from the selected SAF workspace. Requires explicit one-time approval.", ActionRisk.DESTRUCTIVE)
