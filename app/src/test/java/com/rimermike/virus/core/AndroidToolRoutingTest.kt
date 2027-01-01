@@ -242,4 +242,50 @@ class AndroidToolRoutingTest {
         assertEquals("report.pdf", received?.get("query"))
     }
 
+
+    @Test fun appInfoRequestPreservesAppName() {
+        var received: Map<String, String>? = null
+        val info = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.app_info", "app info", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "info")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(info) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Покажи информацию о приложении Telegram.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("Telegram", received?.get("app"))
+    }
+
+    @Test fun appDetailsRequestRoutesToSystemPermissionScreen() {
+        var received: Map<String, String>? = null
+        val details = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.app_details", "app details", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "details")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(details) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Открой разрешения приложения Telegram.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("Telegram", received?.get("app"))
+    }
+
+    @Test fun appUninstallRequestRoutesByExactAppName() {
+        var received: Map<String, String>? = null
+        val uninstall = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.app_uninstall", "uninstall", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "system-confirmation")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(uninstall) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Удали приложение Telegram.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("Telegram", received?.get("app"))
+    }
+
 }
