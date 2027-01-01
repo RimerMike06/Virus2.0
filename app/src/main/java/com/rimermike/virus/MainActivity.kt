@@ -247,11 +247,23 @@ class MainActivity : Activity() {
                         }
                     }
                     runOnUiThread {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("Автономные задачи")
-                            .setMessage(report)
-                            .setPositiveButton("Закрыть", null)
-                            .show()
+                        if (tasks.isEmpty()) {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Автономные задачи")
+                                .setMessage("Сохранённых задач пока нет.")
+                                .setPositiveButton("Закрыть", null)
+                                .show()
+                        } else {
+                            val labels = tasks.map { task ->
+                                val pending = if (task.status == com.rimermike.virus.core.AutonomousTaskStatus.WAITING_FOR_APPROVAL) " • нужно подтверждение" else ""
+                                task.goal.take(54) + " — " + task.status.name + pending
+                            }.toTypedArray()
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Автономные задачи")
+                                .setItems(labels) { _, index -> showAutonomousTaskDetails(tasks[index].id) }
+                                .setNegativeButton("Закрыть", null)
+                                .show()
+                        }
                         isEnabled = true
                     }
                 }
@@ -1069,6 +1081,105 @@ class MainActivity : Activity() {
         } else {
             "Провайдер не настроен"
         }
+    }
+
+    private fun showAutonomousTaskDetails(taskId: String) {
+        val app = application as VirusApplication
+        val task = app.taskStore.get(taskId)
+        if (task == null) {
+            showMessage("Задача больше не найдена.")
+            return
+        }
+        val step = task.steps.getOrNull(task.currentStep)
+        if (task.status != com.rimermike.virus.core.AutonomousTaskStatus.WAITING_FOR_APPROVAL || step == null) {
+            val details = buildString {
+                append(task.goal).append("\n\nСтатус: ").append(task.status.name)
+                append("\nШаг ").append((task.currentStep + 1).coerceAtMost(task.steps.size)).append("/").append(task.steps.size)
+                task.finalReport?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
+                task.steps.forEachIndexed { index, item ->
+                    append("\n\n").append(index + 1).append(". ").append(item.instruction)
+                    item.lastResult?.takeIf { it.isNotBlank() }?.let { append("\n").append(it.take(500)) }
+                }
+            }
+            AlertDialog.Builder(this).setTitle("Задача VIRUS").setMessage(details)
+                .setPositiveButton("Закрыть", null).show()
+            return
+        }
+
+        val proposal = try { JSONObject(step.lastResult.orEmpty()) } catch (_: Exception) { null }
+        if (proposal == null || !proposal.optBoolean("__virus_pending_tool_approval", false)) {
+            AlertDialog.Builder(this)
+                .setTitle("Нужно проверить шаг")
+                .setMessage("VIRUS остановил задачу, но не сохранил точное описание операции. Автоматически продолжать её небезопасно.")
+                .setNeutralButton("Отклонить и остановить") { _, _ ->
+                    aiExecutor.execute {
+                        app.taskEngine.resolveApproval(task.id, approved = false)
+                        runOnUiThread { showMessage("Задача остановлена.") }
+                    }
+                }
+                .setNegativeButton("Закрыть", null).show()
+            return
+        }
+
+        val toolId = proposal.optString("toolId")
+        val description = proposal.optString("description")
+        val argumentJson = proposal.optJSONObject("arguments") ?: JSONObject()
+        val arguments = linkedMapOf<String, String>()
+        val keys = argumentJson.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = argumentJson.opt(key)
+            if (value != null && value != JSONObject.NULL) arguments[key] = value.toString()
+        }
+        val descriptor = app.toolRegistry.descriptors().firstOrNull { it.id == toolId }
+        if (descriptor == null || descriptor.risk == com.rimermike.virus.core.ActionRisk.SAFE) {
+            showMessage("Инструмент не найден или не поддерживает безопасное подтверждение. Задача оставлена на паузе.")
+            return
+        }
+        val summary = buildString {
+            append("Цель: ").append(task.goal)
+            append("\n\nШаг: ").append(step.instruction)
+            append("\n\nИнструмент: ").append(toolId)
+            append("\n").append(description)
+            append("\n\nТочные параметры:")
+            if (arguments.isEmpty()) append("\n(нет)") else arguments.forEach { (key, value) ->
+                append("\n").append(key).append(" = ").append(value.take(500))
+            }
+            append("\n\nОперация не будет выполнена, пока ты явно не нажмёшь «Выполнить». Подтверждение относится только к этим параметрам и одному вызову.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Подтверждение действия VIRUS")
+            .setMessage(summary)
+            .setPositiveButton("Выполнить") { _, _ ->
+                aiExecutor.execute {
+                    val result = try {
+                        val approval = app.toolRegistry.approve(toolId, arguments)
+                            ?: throw IllegalStateException("Не удалось создать одноразовое подтверждение.")
+                        app.toolRegistry.execute(toolId, arguments, approval)
+                    } catch (error: Exception) {
+                        com.rimermike.virus.core.ToolExecutionResult(false, error.message ?: error.javaClass.simpleName)
+                    }
+                    val updated = app.taskEngine.resolveApproval(
+                        task.id,
+                        approved = true,
+                        executionResult = com.rimermike.virus.core.StepExecutionResult(result.success, result.message)
+                    )
+                    runOnUiThread {
+                        showMessage(
+                            if (result.success) "Подтверждённое действие выполнено. Статус задачи: " + updated.status.name
+                            else "Действие не выполнено. Задача остановлена: " + result.message
+                        )
+                    }
+                }
+            }
+            .setNeutralButton("Отклонить") { _, _ ->
+                aiExecutor.execute {
+                    app.taskEngine.resolveApproval(task.id, approved = false)
+                    runOnUiThread { showMessage("Операция отклонена. Задача остановлена.") }
+                }
+            }
+            .setNegativeButton("Позже", null)
+            .show()
     }
 
     private fun showMessage(message: String) {
