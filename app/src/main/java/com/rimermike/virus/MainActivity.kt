@@ -33,6 +33,7 @@ import com.rimermike.virus.core.AndroidNetworkToolPack
 import com.rimermike.virus.core.AndroidDeviceControlToolPack
 import com.rimermike.virus.core.AndroidFileManagerToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
+import android.net.Uri
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -42,8 +43,10 @@ class MainActivity : Activity() {
         private const val REQUEST_DELETE_FILE = 4104
         private const val REQUEST_SELECT_FILE_TREE = 4105
         private const val REQUEST_INSTALL_APK = 4106
+        private const val REQUEST_SAVE_DIAGNOSTICS = 4107
     }
     private var pendingTextToSave: String? = null
+    private var pendingDiagnosticArchive: ByteArray? = null
     private val pageColor = Color.rgb(13, 18, 28)
     private val panelColor = Color.rgb(25, 33, 47)
     private val primaryText = Color.rgb(240, 244, 250)
@@ -235,6 +238,42 @@ class MainActivity : Activity() {
             "Центр инструментов",
             "Обычные действия выполняются без лишних вопросов. Встроенный терминал работает в песочнице VIRUS и не требует Termux. Перед удалением или заменой данных потребуется отдельное подтверждение."
         )
+        toolsPanel.addView(Button(this).apply {
+            text = "Полная диагностика систем"
+            setOnClickListener {
+                isEnabled = false
+                text = "Проверка систем…"
+                aiExecutor.execute {
+                    val archive = try {
+                        SystemSelfDiagnostics.run(this@MainActivity, toolRegistry)
+                    } catch (error: Exception) {
+                        null
+                    }
+                    runOnUiThread {
+                        isEnabled = true
+                        text = "Полная диагностика систем"
+                        if (archive == null) {
+                            showMessage("Не удалось сформировать диагностический отчёт.")
+                        } else {
+                            pendingDiagnosticArchive = archive.bytes
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Самодиагностика завершена")
+                                .setMessage(archive.summary + "\n\nНажми «Сохранить ZIP», выбери папку, затем Android предложит поделиться архивом.")
+                                .setPositiveButton("Сохранить ZIP") { _, _ ->
+                                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                        addCategory(Intent.CATEGORY_OPENABLE)
+                                        type = "application/zip"
+                                        putExtra(Intent.EXTRA_TITLE, "VIRUS-diagnostics.zip")
+                                    }
+                                    startActivityForResult(intent, REQUEST_SAVE_DIAGNOSTICS)
+                                }
+                                .setNegativeButton("Позже", null)
+                                .show()
+                        }
+                    }
+                }
+            }
+        })
         toolsPanel.addView(Button(this).apply {
             text = "Создать текстовый файл"
             setOnClickListener {
@@ -550,6 +589,39 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform document picker result for broad API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_SAVE_DIAGNOSTICS) {
+            val archive = pendingDiagnosticArchive
+            pendingDiagnosticArchive = null
+            if (resultCode != RESULT_OK || archive == null) return
+            val uri = data?.data ?: return
+            aiExecutor.execute {
+                val error = try {
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(archive) }
+                        ?: error("Android не предоставил поток для сохранения архива.")
+                    null
+                } catch (e: Exception) {
+                    e.message ?: e.javaClass.simpleName
+                }
+                runOnUiThread {
+                    if (error != null) {
+                        showMessage("Не удалось сохранить ZIP: $error")
+                    } else {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/zip"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            clipData = ClipData.newUri(contentResolver, "VIRUS diagnostics", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        try {
+                            startActivity(Intent.createChooser(share, "Отправить диагностический архив"))
+                        } catch (_: Exception) {
+                            showMessage("Архив сохранён. Открой его в файловом менеджере и отправь в ChatGPT.")
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (requestCode == REQUEST_INSTALL_APK && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val result = toolRegistry.execute("android.app_install", mapOf("uri" to uri.toString()))
