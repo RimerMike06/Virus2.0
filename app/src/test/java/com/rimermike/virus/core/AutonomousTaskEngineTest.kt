@@ -57,6 +57,22 @@ class AutonomousTaskEngineTest {
     }
 
     @Test
+    fun executorExceptionIsNotBlindlyRetried() {
+        val store = InMemoryStore()
+        var attempts = 0
+        val engine = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            attempts++
+            throw IllegalStateException("Неизвестен итог операции")
+        })
+
+        val task = engine.submit("Не повторять неизвестное действие", "Проверить вручную", listOf("Изменить состояние"))
+
+        assertEquals(AutonomousTaskStatus.FAILED, task.status)
+        assertEquals(1, attempts)
+        assertEquals(AutonomousStepStatus.FAILED, task.steps.single().status)
+    }
+
+    @Test
     fun retriesRetryableFailureWithinPolicy() {
         val store = InMemoryStore()
         var attempts = 0
