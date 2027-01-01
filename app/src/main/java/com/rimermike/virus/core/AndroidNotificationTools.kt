@@ -15,6 +15,12 @@ class AndroidNotificationTool(context: Context) : AssistantTool {
         ActionRisk.SAFE
     )
 
+    override fun requiresApproval(arguments: Map<String, String>) =
+        !arguments["mode"].isNullOrBlank() && !arguments["mode"].equals("get", true) && !arguments["mode"].equals("status", true)
+
+    override fun requiresApproval(arguments: Map<String, String>) =
+        arguments["action"]?.equals("open", true) == true
+
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         val action = arguments["action"]?.lowercase(Locale.ROOT) ?: "get"
         return try {
