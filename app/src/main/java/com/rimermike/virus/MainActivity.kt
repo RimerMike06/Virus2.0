@@ -1559,7 +1559,11 @@ class MainActivity : Activity() {
                         app.taskEngine.resolveApproval(
                             task.id,
                             approved = true,
-                            executionResult = com.rimermike.virus.core.StepExecutionResult(result.success, result.message)
+                            executionResult = com.rimermike.virus.core.StepExecutionResult(
+                                result.success,
+                                result.message,
+                                outcomeUnknown = result.outcomeUnknown
+                            )
                         ).also {
                             AutonomousTaskWorker.cancelApprovalNotification(this@MainActivity, task.id)
                         }
