@@ -440,6 +440,50 @@ class MainActivity : Activity() {
             }
         })
         chatPanel.addView(Button(this).apply {
+            text = "Диагностика ошибок и проверка знаний"
+            setOnClickListener {
+                isEnabled = false
+                aiExecutor.execute {
+                    val app = application as VirusApplication
+                    val diagnostics = com.rimermike.virus.ai.ErrorAnalysisStore(this@MainActivity).diagnosticSummary()
+                    val knowledge = app.learningMemory.all()
+                    val statuses = knowledge.groupingBy {
+                        com.rimermike.virus.ai.KnowledgeValidationEngine.evaluate(it).status
+                    }.eachCount()
+                    val report = buildString {
+                        append("Ошибок в памяти: ").append(diagnostics.totalEntries)
+                        append("\\nПовторяющиеся паттерны: ").append(diagnostics.recurringPatterns.size)
+                        diagnostics.recurringPatterns.take(8).forEach { pattern ->
+                            append("\\n\\n• ").append(pattern.stage.name).append(" / ").append(pattern.kind.name)
+                            append(" — ").append(pattern.occurrences).append(" наблюдений")
+                            append("\\nРекомендация: ").append(pattern.recommendation)
+                        }
+                        append("\\n\\nПоследние диагностические гипотезы:")
+                        diagnostics.hypotheses.values.toList().takeLast(5).forEach { hypothesis ->
+                            append("\\n• ").append(hypothesis.category.name)
+                                .append(" (уверенность ").append(hypothesis.confidence).append("%)")
+                                .append(if (hypothesis.verified) " — подтверждено" else " — гипотеза")
+                        }
+                        append("\\n\\nЗаписей в Learning Memory: ").append(knowledge.size)
+                        if (statuses.isNotEmpty()) {
+                            statuses.forEach { (status, count) ->
+                                append("\\n• ").append(status.name).append(": ").append(count)
+                            }
+                        }
+                        append("\\n\\nПользовательское подтверждение не означает независимую проверку фактов.")
+                    }
+                    runOnUiThread {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Диагностика VIRUS")
+                            .setMessage(report)
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
+        chatPanel.addView(Button(this).apply {
             text = "Очистить историю диалога"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
