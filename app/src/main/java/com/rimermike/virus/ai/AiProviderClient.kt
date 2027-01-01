@@ -154,10 +154,11 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
             val call = rawCalls.optJSONObject(i) ?: continue
             val function = call.optJSONObject("function") ?: continue
             val name = function.optString("name")
+            val callId = call.optString("id")
             val rawArgs = function.optString("arguments", "{}")
-            if (name.isBlank()) continue
+            if (name.isBlank() || callId.isBlank()) continue
             val parsed = try { JSONObject(rawArgs) to true } catch (_: Exception) { JSONObject() to false }
-            calls += ProviderToolCall(call.optString("id"), name, parsed.first, parsed.second)
+            calls += ProviderToolCall(callId, name, parsed.first, parsed.second)
         }
         return ProviderResponse(message.optString("content"), calls)
     }
