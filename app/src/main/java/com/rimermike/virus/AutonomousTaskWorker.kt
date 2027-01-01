@@ -47,13 +47,15 @@ class AutonomousTaskWorker(
                     "Автоматический анализ неудачного шага: ${task.steps.getOrNull(task.currentStep)?.lastResult.orEmpty()}"
                 )
                 // Keep the latest chosen recovery strategy, not just the original plan.
-                app.strategyMemory.recordPlan(
-                    taskId = task.id,
-                    goal = task.goal,
-                    strategy = recoveryPlan.chosenStrategy,
-                    rationale = recoveryPlan.strategyRationale,
-                    alternatives = recoveryPlan.alternativesConsidered
-                )
+                runCatching {
+                    app.strategyMemory.recordPlan(
+                        taskId = task.id,
+                        goal = task.goal,
+                        strategy = recoveryPlan.chosenStrategy,
+                        rationale = recoveryPlan.strategyRationale,
+                        alternatives = recoveryPlan.alternativesConsidered
+                    )
+                }
                 task = app.taskEngine.resume(task.id)
             }
             if (task.status == AutonomousTaskStatus.FAILED) {
@@ -70,15 +72,17 @@ class AutonomousTaskWorker(
             }
             when (task.status) {
                 AutonomousTaskStatus.COMPLETED ->
-                    app.strategyMemory.recordOutcome(task.id, StrategyOutcome.EXECUTION_COMPLETED, task.finalReport.orEmpty())
+                    runCatching { app.strategyMemory.recordOutcome(task.id, StrategyOutcome.EXECUTION_COMPLETED, task.finalReport.orEmpty()) }
                 AutonomousTaskStatus.FAILED ->
-                    app.strategyMemory.recordOutcome(
-                        task.id,
-                        if (task.steps.drop(task.currentStep).any { it.outcomeUnknown }) StrategyOutcome.UNKNOWN else StrategyOutcome.FAILED,
-                        task.finalReport ?: task.steps.getOrNull(task.currentStep)?.lastResult.orEmpty()
-                    )
+                    runCatching {
+                        app.strategyMemory.recordOutcome(
+                            task.id,
+                            if (task.steps.drop(task.currentStep).any { it.outcomeUnknown }) StrategyOutcome.UNKNOWN else StrategyOutcome.FAILED,
+                            task.finalReport ?: task.steps.getOrNull(task.currentStep)?.lastResult.orEmpty()
+                        )
+                    }
                 AutonomousTaskStatus.CANCELLED ->
-                    app.strategyMemory.recordOutcome(task.id, StrategyOutcome.CANCELLED, task.finalReport.orEmpty())
+                    runCatching { app.strategyMemory.recordOutcome(task.id, StrategyOutcome.CANCELLED, task.finalReport.orEmpty()) }
                 else -> Unit
             }
             val output = workDataOf(
