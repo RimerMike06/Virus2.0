@@ -220,7 +220,11 @@ class AutonomousTaskEngine(
             "После подтверждения необходимо передать фактический результат операции."
         }
         if (!observed.success) {
-            val failed = step.copy(status = AutonomousStepStatus.FAILED, lastResult = observed.message)
+            val failed = step.copy(
+                status = AutonomousStepStatus.FAILED,
+                lastResult = observed.message,
+                outcomeUnknown = observed.outcomeUnknown
+            )
             return finish(
                 task.withStep(index, failed),
                 AutonomousTaskStatus.FAILED,
