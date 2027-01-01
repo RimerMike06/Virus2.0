@@ -258,7 +258,7 @@ class MainActivity : Activity() {
                             val error = diagnosticResult.exceptionOrNull()
                             val details = error?.let {
                                 (it.message ?: it.javaClass.simpleName) +
-                                    (it.cause?.let { cause -> "\\nПричина: " + (cause.message ?: cause.javaClass.simpleName) } ?: "")
+                                    (it.cause?.let { cause -> "\nПричина: " + (cause.message ?: cause.javaClass.simpleName) } ?: "")
                             } ?: "Неизвестная ошибка."
                             AlertDialog.Builder(this@MainActivity)
                                 .setTitle("Ошибка самодиагностики")
