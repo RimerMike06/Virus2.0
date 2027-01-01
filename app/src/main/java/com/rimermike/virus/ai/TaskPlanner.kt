@@ -99,11 +99,43 @@ class TaskPlanner(private val provider: AiProviderClient) {
 Если требуются недоступные инструменты, явно укажи это в cautions.
 Любое удаление или необратимое действие обозначь как требующее отдельного явного подтверждения пользователя.
 """.trimIndent()
-        val response = provider.sendConversation(instructions, listOf(ChatMessage("user", normalized)))
+        val response = provider.sendConversation(instructions, listOf(ChatMessage("user", normalized)), jsonMode = true)
         if (response.startsWith("Сначала настрой ИИ-провайдера") ||
             response.startsWith("Нет сохранённого API-ключа") ||
             response.startsWith("Ошибка подключения:")
         ) throw IllegalStateException(response)
-        return TaskPlanParser.parse(response)
+
+        try {
+            return TaskPlanParser.parse(response)
+        } catch (firstError: IllegalArgumentException) {
+            // Some OpenAI-compatible models ignore JSON mode or return explanatory prose.
+            // Ask the same configured provider to repair only the format, then validate again.
+            val repairPrompt = """
+Преобразуй исходный ответ в корректный JSON-объект плана VIRUS.
+Верни только JSON без Markdown и пояснений, строго с полями:
+{"title":"Краткое название","steps":["Шаг 1","Шаг 2"],"cautions":[]}
+Сохрани смысл исходного ответа. Если из него нельзя извлечь конкретный план,
+создай краткий безопасный план на основе исходной задачи. Не утверждай, что действия выполнены.
+Исходная задача: $normalized
+Исходный ответ модели:
+$response
+""".trimIndent()
+            val repaired = provider.sendConversation(
+                "Ты — преобразователь формата. Верни только валидный JSON-объект.",
+                listOf(ChatMessage("user", repairPrompt))
+            )
+            if (repaired.startsWith("Сначала настрой ИИ-провайдера") ||
+                repaired.startsWith("Нет сохранённого API-ключа") ||
+                repaired.startsWith("Ошибка подключения:")
+            ) throw IllegalStateException(repaired)
+            try {
+                TaskPlanParser.parse(repaired)
+            } catch (repairError: IllegalArgumentException) {
+                throw IllegalArgumentException(
+                    "Модель дважды вернула неподдерживаемый формат. План не принят. " +
+                        "Первичный ответ: ${firstError.message} Повторный ответ: ${repairError.message}"
+                )
+            }
+        }
     }
 }
