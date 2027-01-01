@@ -53,7 +53,9 @@ class MainActivity : Activity() {
         private const val REQUEST_DELETE_FILE = 4104
         private const val REQUEST_SELECT_FILE_TREE = 4105
         private const val REQUEST_INSTALL_APK = 4106
-        private const val REQUEST_SAVE_DIAGNOSTICS = 4107\n        private const val REQUEST_VOICE_INPUT = 4108\n        private const val REQUEST_RECORD_AUDIO = 4109\n        private const val VOICE_INPUT_VIEW_ID = 0x56495255
+        private const val REQUEST_SAVE_DIAGNOSTICS = 4107
+        private const val REQUEST_VOICE_INPUT = 4108
+        private const val REQUEST_RECORD_AUDIO = 4109
     }
     private var pendingTextToSave: String? = null
     private var pendingDiagnosticArchive: ByteArray? = null
@@ -61,7 +63,10 @@ class MainActivity : Activity() {
     private val panelColor = Color.rgb(25, 33, 47)
     private val primaryText = Color.rgb(240, 244, 250)
     private val secondaryText = Color.rgb(166, 180, 199)
-    private lateinit var providerStatus: TextView\n    private var speechOutput: TextToSpeech? = null\n    private var speechOutputReady = false
+    private lateinit var providerStatus: TextView
+    private var speechOutput: TextToSpeech? = null
+    private var speechOutputReady = false
+    private var voiceInputTarget: EditText? = null
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val providerClient by lazy { AiProviderClient(credentials) }
@@ -125,7 +130,7 @@ class MainActivity : Activity() {
             }
         }
         chatPanel.addView(space(8))
-        promptInput.id = VOICE_INPUT_VIEW_ID\n        chatPanel.addView(promptInput)
+        chatPanel.addView(promptInput)
         chatPanel.addView(sendButton)
         chatPanel.addView(Button(this).apply {
             text = "🎙 Сказать запрос"
@@ -782,15 +787,8 @@ class MainActivity : Activity() {
         refreshProviderStatus()
     }
 
-    override fun onDestroy() {
-        speechOutput?.stop()
-        speechOutput?.shutdown()
-        speechOutput = null
-        aiExecutor.shutdown()
-        super.onDestroy()
-    }
-
     private fun startVoiceInput(target: EditText) {
+        voiceInputTarget = target
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_RECORD_AUDIO)
             return
@@ -828,210 +826,18 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_VOICE_INPUT && resultCode == RESULT_OK) {
-            val recognized = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (recognized.isNotBlank()) {
-                val input = findViewById<EditText>(VOICE_INPUT_VIEW_ID)
-                if (input != null) input.setText(recognized)
-                else showMessage("Распознанный текст: $recognized")
-            } else showMessage("Речь не распознана.")
-        }
-    }
-
-    private fun showMcpConnectDialog() {
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-        }
-        val endpoint = EditText(this).apply {
-            hint = "https://mcp.example.com/mcp"
-            setSingleLine(true)
-            setText((application as VirusApplication).mcpManager.savedEndpoint().orEmpty())
-        }
-        val token = EditText(this).apply {
-            hint = "Bearer token (необязательно; оставь пустым для сохранённого)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-        }
-        fields.addView(endpoint)
-        fields.addView(token)
-        AlertDialog.Builder(this)
-            .setTitle("Подключение MCP")
-            .setMessage("Поддерживается MCP Streamable HTTP по публичному HTTPS endpoint. Локальные адреса и HTTP запрещены.")
-            .setView(fields)
-            .setPositiveButton("Подключить") { _, _ ->
-                val address = endpoint.text.toString().trim()
-                val secret = token.text.toString().trim()
-                aiExecutor.execute {
-                    val result = try {
-                        val manager = (application as VirusApplication).mcpManager
-                        val tools = if (secret.isBlank() && address == manager.savedEndpoint()) {
-                            manager.connect()
-                        } else {
-                            manager.connect(address, secret.takeIf { it.isNotBlank() })
-                        }
-                        "MCP подключён. Обнаружено инструментов: ${tools.size}. Каждый вызов требует подтверждения."
-                    } catch (error: Exception) {
-                        "Не удалось подключить MCP: ${error.message ?: error.javaClass.simpleName}"
-                    }
-                    runOnUiThread { showMessage(result) }
-                }
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun showMcpToolsDialog() {
-        val tools = toolRegistry.descriptors().filter { it.id.startsWith("mcp.") }
-        if (tools.isEmpty()) {
-            showMessage("MCP-инструменты не подключены. Сначала подключи сервер.")
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Выбери MCP-инструмент")
-            .setItems(tools.map { "${it.id}\n${it.description.take(100)}" }.toTypedArray()) { _, index ->
-                val selected = tools[index]
-                val input = EditText(this).apply {
-                    hint = "{}"
-                    setText("{}")
-                    minLines = 3
-                    maxLines = 8
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                }
-                AlertDialog.Builder(this)
-                    .setTitle(selected.id)
-                    .setMessage("Укажи JSON-объект аргументов. Сервер получит запрос только после подтверждения.")
-                    .setView(input)
-                    .setPositiveButton("Далее") { _, _ ->
-                        try {
-                            val json = JSONObject(input.text.toString())
-                            val args = linkedMapOf<String, String>()
-                            val keys = json.keys()
-                            while (keys.hasNext()) {
-                                val key = keys.next()
-                                val value = json.get(key)
-                                args[key] = value.toString()
-                            }
-                            runConfirmedTool(selected.id, args, "Выполнить удалённый MCP-инструмент ${selected.id} с указанными аргументами?")
-                        } catch (error: Exception) {
-                            showMessage("Некорректный JSON: ${error.message}")
-                        }
-                    }
-                    .setNegativeButton("Отмена", null)
-                    .show()
-            }
-            .setNegativeButton("Закрыть", null)
-            .show()
-    }
-
-    private fun showSkillCreateDialog() {
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-        }
-        fun field(hint: String, multiline: Boolean = false): EditText =
-            EditText(this).apply {
-                this.hint = hint
-                if (multiline) {
-                    minLines = 3
-                    maxLines = 6
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                } else {
-                    setSingleLine(true)
-                }
-                fields.addView(this)
-            }
-        val id = field("ID: например android-helper")
-        val name = field("Название навыка")
-        val description = field("Краткое назначение")
-        val triggers = field("Ключевые фразы через запятую")
-        val instructions = field("Инструкции для VIRUS", multiline = true)
-        val allowedTools = field("ID разрешённых инструментов через запятую (необязательно)")
-        AlertDialog.Builder(this)
-            .setTitle("Новый навык")
-            .setView(fields)
-            .setPositiveButton("Сохранить") { _, _ ->
-                try {
-                    val registered = toolRegistry.descriptors().map { it.id }.toSet()
-                    val skill = AssistantSkill(
-                        id = id.text.toString().trim(),
-                        name = name.text.toString().trim(),
-                        description = description.text.toString().trim(),
-                        triggers = triggers.text.toString().split(',').map { it.trim() }.filter { it.isNotBlank() },
-                        instructions = instructions.text.toString(),
-                        allowedToolIds = allowedTools.text.toString().split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
-                    )
-                    skillStore.save(skill, registered)
-                    showMessage("Навык «${skill.name}» сохранён.")
-                } catch (error: Exception) {
-                    showMessage("Не удалось сохранить навык: ${error.message ?: error.javaClass.simpleName}")
-                }
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun runConfirmedTool(toolId: String, arguments: Map<String, String>, prompt: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Подтверждение действия")
-            .setMessage(prompt)
-            .setPositiveButton("Подтвердить") { _, _ ->
-                val approval = toolRegistry.approve(toolId, arguments)
-                if (approval == null) {
-                    showMessage("Не удалось получить одноразовое подтверждение.")
-                    return@setPositiveButton
-                }
-                aiExecutor.execute {
-                    val result = toolRegistry.execute(toolId, arguments, approval)
-                    runOnUiThread {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle(if (result.success) "Результат VIRUS" else "Действие не выполнено")
-                            .setMessage(result.message)
-                            .setPositiveButton("Закрыть", null)
-                            .show()
-                    }
-                }
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
-    private fun showFileOperationFields(title: String, hints: List<String>, onSubmit: (List<String>) -> Unit) {
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-        }
-        val inputs = hints.map { hint ->
-            EditText(this).apply {
-                this.hint = hint
-                setSingleLine(true)
-            }.also { fields.addView(it) }
-        }
-        AlertDialog.Builder(this).setTitle(title).setView(fields)
-            .setPositiveButton("Далее") { _, _ -> onSubmit(inputs.map { it.text?.toString()?.trim().orEmpty() }) }
-            .setNegativeButton("Отмена", null).show()
-    }
-
-    private fun runConfirmedFileOperation(toolId: String, arguments: Map<String, String>, prompt: String) {
-        AlertDialog.Builder(this).setTitle("Подтверждение операции").setMessage(prompt)
-            .setPositiveButton("Подтвердить") { _, _ ->
-                val approval = toolRegistry.approve(toolId, arguments)
-                if (approval == null) {
-                    showMessage("Не удалось получить одноразовое подтверждение операции.")
-                    return@setPositiveButton
-                }
-                aiExecutor.execute {
-                    val result = toolRegistry.execute(toolId, arguments, approval)
-                    runOnUiThread { showMessage(result.message) }
-                }
-            }.setNegativeButton("Отмена", null).show()
-    }
-
     @Deprecated("Uses the platform document picker result for broad API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_VOICE_INPUT) {
+            val recognized = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            } else ""
+            if (recognized.isNotBlank()) voiceInputTarget?.setText(recognized)
+            else if (resultCode == RESULT_OK) showMessage("Речь не распознана.")
+            voiceInputTarget = null
+            return
+        }
         if (requestCode == REQUEST_SAVE_DIAGNOSTICS) {
             val archive = pendingDiagnosticArchive
             pendingDiagnosticArchive = null
@@ -1159,6 +965,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        speechOutput?.stop()
+        speechOutput?.shutdown()
+        speechOutput = null
         aiExecutor.shutdown()
         super.onDestroy()
     }
