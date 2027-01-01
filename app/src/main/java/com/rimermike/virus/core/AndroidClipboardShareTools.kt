@@ -119,14 +119,31 @@ class AndroidShareSelectedFileTool(context: Context) : AssistantTool {
                 "Содержимое файла изменилось после подтверждения. Ничего не отправлено; повтори запрос."
             }
             val mime = app.contentResolver.getType(uri) ?: "*/*"
+            val shareDirectory = java.io.File(app.cacheDir, ApprovedShareFileProvider.SHARE_DIRECTORY)
+            require(shareDirectory.exists() || shareDirectory.mkdirs()) { "Не удалось создать временную папку для отправки." }
+            shareDirectory.listFiles()?.filter { it.isFile && System.currentTimeMillis() - it.lastModified() > 24L * 60L * 60L * 1000L }?.forEach { it.delete() }
+            val token = java.util.UUID.randomUUID().toString()
+            val pinnedCopy = java.io.File(shareDirectory, token)
+            pinnedCopy.writeBytes(currentBytes)
+            val shareUri = Uri.Builder()
+                .scheme("content")
+                .authority(app.packageName + ".approvedfiles")
+                .appendPath(token)
+                .appendPath(arguments["__virus_resource_name"] ?: "document")
+                .build()
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = mime
-                putExtra(Intent.EXTRA_STREAM, uri)
-                clipData = ClipData.newUri(app.contentResolver, "Документ VIRUS", uri)
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                clipData = ClipData.newUri(app.contentResolver, "Документ VIRUS", shareUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            app.startActivity(Intent.createChooser(send, "Поделиться документом").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            ToolExecutionResult(true, "Открыто системное меню отправки документа. Файл не передаётся, пока ты сам не выберешь приложение и получателя.")
+            try {
+                app.startActivity(Intent.createChooser(send, "Поделиться документом").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (error: Exception) {
+                pinnedCopy.delete()
+                throw error
+            }
+            ToolExecutionResult(true, "Открыто системное меню отправки неизменяемой копии документа. Передача возможна только после выбора приложения и получателя.")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Не удалось открыть меню отправки файла: ${e.message ?: e.javaClass.simpleName}")
         }
