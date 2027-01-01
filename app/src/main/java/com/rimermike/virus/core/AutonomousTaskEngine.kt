@@ -219,7 +219,7 @@ class AutonomousTaskEngine(
             store.save(task)
         }
 
-        return finish(task, AutonomousTaskStatus.COMPLETED, "Все шаги выполнены. Критерий проверки: ${task.successCriteria}")
+        return finish(task, AutonomousTaskStatus.COMPLETED, "Все запланированные шаги завершены. Критерий успеха для отдельной итоговой проверки: ${task.successCriteria}")
     }
 
     private fun finish(task: AutonomousTask, status: AutonomousTaskStatus, report: String) =
