@@ -46,6 +46,10 @@ class AutonomousTaskWorker(
                     notifyApprovalRequired(applicationContext, task)
                     Result.success(output)
                 }
+                AutonomousTaskStatus.APPROVAL_EXECUTING -> {
+                    cancelApprovalNotification(applicationContext, task.id)
+                    Result.success(output)
+                }
                 AutonomousTaskStatus.FAILED,
                 AutonomousTaskStatus.CANCELLED -> {
                     cancelApprovalNotification(applicationContext, task.id)
