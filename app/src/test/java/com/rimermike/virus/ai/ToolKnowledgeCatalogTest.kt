@@ -70,6 +70,23 @@ class ToolKnowledgeCatalogTest {
     }
 
     @Test
+    fun toolSchemasAreSpecificAndRejectUnknownArguments() {
+        val definitions = ToolKnowledgeCatalog.providerDefinitions(
+            listOf(
+                AssistantToolDescriptor("android.file_delete", "Delete file", ActionRisk.DESTRUCTIVE),
+                AssistantToolDescriptor("android.device_info", "Device info", ActionRisk.SAFE)
+            )
+        )
+        val deleteSchema = definitions.first { it.id == "android.file_delete" }.parameters
+        assertTrue(deleteSchema.getJSONObject("properties").has("uri"))
+        assertTrue(deleteSchema.getJSONArray("required").toString().contains("uri"))
+        assertFalse(deleteSchema.getJSONObject("properties").has("command"))
+        assertFalse(deleteSchema.getBoolean("additionalProperties"))
+        val deviceSchema = definitions.first { it.id == "android.device_info" }.parameters
+        assertEquals(0, deviceSchema.getJSONObject("properties").length())
+    }
+
+    @Test
     fun automaticExecutionAllowsOnlyReadOnlyArgumentsAndSafeRisk() {
         assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.battery", emptyMap(), ActionRisk.SAFE, "Проверь заряд батареи"))
         assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.volume", mapOf("action" to "get"), ActionRisk.SAFE, "Какая сейчас громкость?"))
