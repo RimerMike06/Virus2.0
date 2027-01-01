@@ -11,6 +11,7 @@ import com.rimermike.virus.core.AndroidDoNotDisturbTool
 import com.rimermike.virus.core.AndroidFileToolPack
 import com.rimermike.virus.core.AndroidManagementToolPack
 import com.rimermike.virus.core.AndroidNetworkToolPack
+import com.rimermike.virus.core.AndroidScreenToolPack
 import com.rimermike.virus.core.AndroidNotificationTool
 import com.rimermike.virus.core.AndroidToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
@@ -41,6 +42,7 @@ class VirusApplication : Application() {
             AndroidDeviceControlToolPack.registerInto(this, applicationContext)
             AndroidFileToolPack.registerInto(this, applicationContext)
             AndroidNetworkToolPack.registerInto(this, applicationContext)
+            AndroidScreenToolPack.registerInto(this, applicationContext)
             register(TerminalAssistantTool(filesDir))
         }
     }
