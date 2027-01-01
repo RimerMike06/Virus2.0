@@ -3,7 +3,12 @@ package com.rimermike.virus.ai
 import org.json.JSONException
 import org.json.JSONObject
 
-data class TaskPlan(\n    val title: String,\n    val steps: List<String>,\n    val cautions: List<String> = emptyList(),\n    val successCriteria: String = "Все шаги выполнены и подтверждены результатами инструментов."\n)
+data class TaskPlan(
+    val title: String,
+    val steps: List<String>,
+    val cautions: List<String> = emptyList(),
+    val successCriteria: String = "Все шаги выполнены и подтверждены результатами инструментов."
+)
 
 object TaskPlanParser {
     fun parse(raw: String): TaskPlan {
@@ -38,7 +43,10 @@ object TaskPlanParser {
         }
 
         val cautions = readTextArray(parsed.optJSONArray("cautions"))
-        return TaskPlan(title, steps, cautions)
+        val successCriteria = parsed.optString("successCriteria").trim().ifBlank {
+            "Все шаги выполнены и подтверждены результатами инструментов."
+        }
+        return TaskPlan(title, steps, cautions, successCriteria)
     }
 
     private fun readTextArray(array: org.json.JSONArray?): List<String> =
