@@ -40,7 +40,8 @@ class AiAssistantEngine(
     private val memory: ChatMemoryStore,
     private val skillStore: SkillStore? = null,
     private val learningMemory: LearningMemoryStore? = null,
-    private val learningFeedback: LearningFeedbackStore? = null
+    private val learningFeedback: LearningFeedbackStore? = null,
+    private val projectContextProvider: ((String) -> String?)? = null
 ) {
     @Synchronized
     fun reply(userText: String, tools: AssistantToolRegistry? = null): AssistantReply {
@@ -53,7 +54,8 @@ class AiAssistantEngine(
         val allowedToolIds = skillStore?.allowedToolIdsFor(text, registeredToolIds)
         val descriptors = if (allowedToolIds == null) registeredDescriptors
             else registeredDescriptors.filter { it.id in allowedToolIds }
-        val systemPrompt = buildSystemPrompt(descriptors, text, registeredToolIds)
+        val projectContext = runCatching { projectContextProvider?.invoke(text) }.getOrNull().orEmpty()
+        val systemPrompt = buildSystemPrompt(descriptors, text, registeredToolIds, projectContext)
         var pendingApproval: PendingToolApproval? = null
         val explicitOutcome = if (tools == null || descriptors.isEmpty()) null
             else resolveExplicitRequests(text, tools, descriptors)
@@ -231,13 +233,14 @@ VIRUS покажет пользователю инструмент и парам
     private fun buildSystemPrompt(
         descriptors: List<com.rimermike.virus.core.AssistantToolDescriptor>,
         userText: String,
-        registeredToolIds: Set<String> = descriptors.map { it.id }.toSet()
+        registeredToolIds: Set<String> = descriptors.map { it.id }.toSet(),
+        additionalContext: String = ""
     ): String {
         val catalog = if (descriptors.isEmpty()) "" else ToolKnowledgeCatalog.render(descriptors)
         val skills = skillStore?.renderForPrompt(userText, registeredToolIds).orEmpty()
         val learnedContext = learningMemory?.renderForPrompt(userText).orEmpty()
         val feedbackContext = learningFeedback?.renderForPrompt().orEmpty()
-        return listOf(VirusPersona.SYSTEM_PROMPT, catalog, skills, learnedContext, feedbackContext)
+        return listOf(VirusPersona.SYSTEM_PROMPT, catalog, skills, learnedContext, feedbackContext, additionalContext)
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
     }
