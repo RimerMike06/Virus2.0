@@ -1785,7 +1785,6 @@ class MainActivity : Activity() {
                     )
                     app.projectWorkspaceStore.save(updated)
                     showMessage("Анализ проекта: ${project.name}\n\n${report.renderSummary()}")
-                }
                 } catch (error: Exception) {
                     showMessage("Не удалось открыть проект «${project.name}»: ${error.message ?: error.javaClass.simpleName}")
                 }
