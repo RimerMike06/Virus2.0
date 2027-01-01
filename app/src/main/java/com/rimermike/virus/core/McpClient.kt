@@ -95,9 +95,37 @@ class McpHttpClient(
     private fun rejectPrivateResolvedAddresses() {
         val host = URI(endpoint).host
         val addresses = InetAddress.getAllByName(host)
-        require(addresses.isNotEmpty() && addresses.none {
-            it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress
-        }) { "MCP endpoint разрешается в локальный или приватный IP-адрес; подключение запрещено." }
+        require(addresses.isNotEmpty() && addresses.all { isPublicAddress(it) }) {
+            "MCP endpoint разрешается в локальный, специальный или приватный IP-адрес; подключение запрещено."
+        }
+    }
+
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isSiteLocalAddress || address.isMulticastAddress) return false
+        val bytes = address.address
+        if (address is java.net.Inet4Address) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            val c = bytes[2].toInt() and 0xff
+            return when {
+                a == 0 || a == 10 || a == 127 || a >= 224 -> false
+                a == 100 && b in 64..127 -> false
+                a == 169 && b == 254 -> false
+                a == 172 && b in 16..31 -> false
+                a == 192 && (b == 168 || b == 0) -> false
+                a == 192 && b == 88 && c == 99 -> false
+                a == 198 && (b == 18 || b == 19 || b == 51) -> false
+                a == 203 && b == 0 && c == 113 -> false
+                else -> true
+            }
+        }
+        if (address is java.net.Inet6Address) {
+            val host = address.hostAddress.substringBefore('%')
+            if (host.startsWith("fc", true) || host.startsWith("fd", true) ||
+                host.startsWith("2001:db8", true)) return false
+        }
+        return true
     }
 
     private fun rpc(method: String, params: JSONObject): JSONObject {
