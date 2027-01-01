@@ -66,6 +66,7 @@ private class AndroidSafWorkspace(context: Context) {
         val destination = find(destinationFolderPath)
         val sourcePathNormalized = sourcePath.trim().trim('/')
         val destinationPathNormalized = destinationFolderPath.trim().trim('/')
+        require(sourcePathNormalized.isNotEmpty()) { "Корневую папку нельзя копировать." }
         require(destinationPathNormalized != sourcePathNormalized &&
             !destinationPathNormalized.startsWith(sourcePathNormalized + "/")) {
             "Нельзя копировать папку внутрь самой себя."
@@ -86,6 +87,7 @@ private class AndroidSafWorkspace(context: Context) {
         require(isDirectory(destination)) { "Папка назначения не найдена." }
         val sourcePathNormalized = sourcePath.trim().trim('/')
         val destinationPathNormalized = destinationFolderPath.trim().trim('/')
+        require(sourcePathNormalized.isNotEmpty()) { "Корневую папку нельзя переместить." }
         require(destinationPathNormalized != sourcePathNormalized &&
             !destinationPathNormalized.startsWith(sourcePathNormalized + "/")) {
             "Нельзя переместить папку внутрь самой себя."
