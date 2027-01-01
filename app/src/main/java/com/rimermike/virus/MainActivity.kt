@@ -365,7 +365,11 @@ class MainActivity : Activity() {
                                 .show()
                         } else {
                             val labels = tasks.map { task ->
-                                val pending = if (task.status == com.rimermike.virus.core.AutonomousTaskStatus.WAITING_FOR_APPROVAL) " • нужно подтверждение" else ""
+                                val pending = when (task.status) {
+                                    com.rimermike.virus.core.AutonomousTaskStatus.WAITING_FOR_APPROVAL -> " • нужно подтверждение"
+                                    com.rimermike.virus.core.AutonomousTaskStatus.APPROVAL_EXECUTING -> " • результат действия неизвестен"
+                                    else -> ""
+                                }
                                 task.goal.take(54) + " — " + task.status.name + pending
                             }.toTypedArray()
                             AlertDialog.Builder(this@MainActivity)
@@ -1353,6 +1357,14 @@ class MainActivity : Activity() {
             return
         }
         val step = task.steps.getOrNull(task.currentStep)
+        if (task.status == com.rimermike.virus.core.AutonomousTaskStatus.APPROVAL_EXECUTING) {
+            AlertDialog.Builder(this)
+                .setTitle("Результат действия неизвестен")
+                .setMessage("VIRUS уже зафиксировал начало подтверждённой операции, но не сохранил её результат. После перезапуска действие не будет выполнено повторно. Проверь состояние системы вручную; не запускай эту операцию снова, пока не установишь, завершилась ли она.")
+                .setPositiveButton("Понятно", null)
+                .show()
+            return
+        }
         if (task.status != com.rimermike.virus.core.AutonomousTaskStatus.WAITING_FOR_APPROVAL || step == null) {
             val details = buildString {
                 append(task.goal).append("\n\nСтатус: ").append(task.status.name)
@@ -1418,6 +1430,10 @@ class MainActivity : Activity() {
             .setMessage(summary)
             .setPositiveButton("Выполнить") { _, _ ->
                 aiExecutor.execute {
+                    if (!app.taskEngine.beginApproval(task.id)) {
+                        runOnUiThread { showMessage("Это подтверждение уже обработано или открыто в другом окне. Действие не запускалось повторно.") }
+                        return@execute
+                    }
                     val result = try {
                         val current = app.toolRegistry.descriptors().firstOrNull { it.id == toolId }
                             ?: throw IllegalStateException("Инструмент отключён до подтверждения.")
