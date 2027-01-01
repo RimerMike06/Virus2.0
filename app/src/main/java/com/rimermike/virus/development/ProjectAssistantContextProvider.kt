@@ -103,7 +103,7 @@ class ProjectAssistantContextProvider(
         const val BATCH_PROPOSAL_BEGIN = "<<<VIRUS_BATCH_PROPOSAL_BEGIN>>>"
         const val BATCH_PROPOSAL_END = "<<<VIRUS_BATCH_PROPOSAL_END>>>"
         const val FILE_PROPOSAL_END = "<<<VIRUS_FILE_PROPOSAL_END>>>"
-        private val BATCH_EDIT_INTENT = Regex("(?iu)(нескольк|всех файлах|по всему проекту|согласованно|между файлами|взаимосвязан|многофайлов|рефакторинг проекта|рефакторни проект|обнови проект|измени проект|исправь проект|межмодул)")
+        private val BATCH_EDIT_INTENT = Regex("(?iu)(?=.*(измен|исправ|добав|удал|обнов|рефактор|перепис|почин|создай|перенес))(?=.*(нескольк|всех файлах|по всему проекту|согласованно|между файлами|взаимосвязан|многофайлов|рефакторинг проекта|межмодул|по всей кодовой базе))")
         private val EDIT_FILE_INTENT = Regex(
             "(?iu)(исправь|измени|перепиши|дополни|рефактор|почини|добавь в (этот|открытый|текущий) файл|удали из (этого|открытого|текущего) файла)"
         )
