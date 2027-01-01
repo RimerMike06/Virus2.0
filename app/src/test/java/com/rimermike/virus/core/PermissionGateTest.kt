@@ -113,6 +113,29 @@ class PermissionGateTest {
         assertEquals("resource changed", rejected.message)
     }
 
+    @Test fun unexpectedExceptionDuringApprovedActionIsMarkedUnknown() {
+        val registry = AssistantToolRegistry()
+        registry.register(object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor(
+                "test.approved_side_effect", "Perform an external action", ActionRisk.DESTRUCTIVE
+            )
+            override fun execute(
+                arguments: Map<String, String>,
+                context: ToolExecutionContext
+            ): ToolExecutionResult {
+                throw IllegalStateException("provider disconnected after request")
+            }
+        })
+        val args = mapOf("target" to "remote-resource")
+        val approval = registry.approve("test.approved_side_effect", args)
+        assertNotNull(approval)
+
+        val result = registry.execute("test.approved_side_effect", args, approval)
+        assertFalse(result.success)
+        assertTrue(result.outcomeUnknown)
+        assertTrue(result.message.contains("provider disconnected"))
+    }
+
     @Test fun resourceFingerprintUsesSha256() {
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
