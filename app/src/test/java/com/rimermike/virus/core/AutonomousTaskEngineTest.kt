@@ -73,6 +73,56 @@ class AutonomousTaskEngineTest {
     }
 
     @Test
+    fun replanPreservesCompletedStepsAndIsBounded() {
+        val store = InMemoryStore()
+        val engine = AutonomousTaskEngine(
+            store,
+            AutonomousStepExecutor { _, step ->
+                if (step.instruction == "Сломанный шаг") StepExecutionResult(false, "Недоступен", retryable = false)
+                else StepExecutionResult(true, "Проверено")
+            },
+            policy = AutonomousExecutionPolicy(maxReplans = 1)
+        )
+        val failed = engine.submit(
+            "Выполнить план",
+            "Цель достигнута",
+            listOf("Готовый шаг", "Сломанный шаг", "Старый следующий шаг")
+        )
+        val replanned = engine.replan(failed.id, listOf("Новый безопасный шаг"), "Предыдущий способ недоступен")
+        assertEquals(AutonomousTaskStatus.QUEUED, replanned.status)
+        assertEquals(1, replanned.replanCount)
+        assertEquals(2, replanned.steps.size)
+        assertEquals("Готовый шаг", replanned.steps[0].instruction)
+        assertEquals(AutonomousStepStatus.SUCCEEDED, replanned.steps[0].status)
+        assertEquals("Новый безопасный шаг", replanned.steps[1].instruction)
+        assertEquals(1, replanned.currentStep)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun replanIsBlockedWhenPreviousSideEffectOutcomeIsUnknown() {
+        val store = InMemoryStore()
+        val engine = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            StepExecutionResult(false, "Инструмент мог частично изменить состояние", outcomeUnknown = true)
+        })
+        val failed = engine.submit("Не повторять действие", "Проверить вручную", listOf("Изменить состояние"))
+        engine.replan(failed.id, listOf("Попробовать иначе"), "Нужна другая стратегия")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun replanCannotExceedConfiguredLimit() {
+        val store = InMemoryStore()
+        val engine = AutonomousTaskEngine(
+            store,
+            AutonomousStepExecutor { _, _ -> StepExecutionResult(false, "Ошибка") },
+            policy = AutonomousExecutionPolicy(maxReplans = 1)
+        )
+        val failed = engine.submit("Ограниченный план", "Успех", listOf("Первый способ"))
+        val replanned = engine.replan(failed.id, listOf("Второй способ"), "Первая попытка не удалась")
+        val failedAgain = engine.resume(replanned.id)
+        engine.replan(failedAgain.id, listOf("Третий способ"), "Вторая попытка не удалась")
+    }
+
+    @Test
     fun retriesRetryableFailureWithinPolicy() {
         val store = InMemoryStore()
         var attempts = 0
