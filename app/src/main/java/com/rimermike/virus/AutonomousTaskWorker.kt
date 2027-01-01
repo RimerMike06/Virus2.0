@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.rimermike.virus.core.AutonomousTaskStatus
+import com.rimermike.virus.ai.StrategyOutcome
 import java.util.concurrent.TimeUnit
 
 /** Resumes a persisted task in a process-independent WorkManager job. */
@@ -43,6 +44,19 @@ class AutonomousTaskWorker(
                     "Автоматический анализ неудачного шага: ${task.steps.getOrNull(task.currentStep)?.lastResult.orEmpty()}"
                 )
                 task = app.taskEngine.resume(task.id)
+            }
+            when (task.status) {
+                AutonomousTaskStatus.COMPLETED ->
+                    app.strategyMemory.recordOutcome(task.id, StrategyOutcome.EXECUTION_COMPLETED, task.finalReport.orEmpty())
+                AutonomousTaskStatus.FAILED ->
+                    app.strategyMemory.recordOutcome(
+                        task.id,
+                        if (task.steps.drop(task.currentStep).any { it.outcomeUnknown }) StrategyOutcome.UNKNOWN else StrategyOutcome.FAILED,
+                        task.finalReport ?: task.steps.getOrNull(task.currentStep)?.lastResult.orEmpty()
+                    )
+                AutonomousTaskStatus.CANCELLED ->
+                    app.strategyMemory.recordOutcome(task.id, StrategyOutcome.CANCELLED, task.finalReport.orEmpty())
+                else -> Unit
             }
             val output = workDataOf(
                 KEY_TASK_ID to task.id,
