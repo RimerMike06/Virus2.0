@@ -432,6 +432,7 @@ class CodeWorkshopPanel(
                 app.projectWorkspaceProvider.readText(project, snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
             }.getOrNull()
             val state = when {
+                snapshot.restoredAtMillis != null -> "Операция отменена: исходная версия восстановлена. Запись сохранена в истории."
                 current == null -> "Файл недоступен. Автоматическое восстановление заблокировано."
                 current.content == snapshot.originalContent -> "Исходное содержимое уже на месте. Снимок можно удалить."
                 snapshot.appliedRevision == null -> "Результат записи не был зафиксирован. Состояние неоднозначно; автоматический откат запрещён."
@@ -446,6 +447,16 @@ class CodeWorkshopPanel(
             item.addView(text(state, 11, secondary))
             item.addView(text("ID снимка: " + id.take(8) + " • Исходная ревизия: " + snapshot.originalRevision.take(16), 10, secondary))
             when {
+                snapshot.restoredAtMillis != null -> {
+                    item.addView(actionButton("Просмотреть сохранённую исходную версию") {
+                        AlertDialog.Builder(context)
+                            .setTitle("Исходная версия • " + snapshot.relativePath)
+                            .setMessage(snapshot.originalContent.take(12_000) +
+                                if (snapshot.originalContent.length > 12_000) "\n… показана только часть текста." else "")
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                    })
+                }
                 current != null && current.content == snapshot.originalContent -> {
                     item.addView(actionButton("Удалить уже не нужный снимок") {
                         val removed = runCatching { app.projectPatchSnapshotStore.remove(project.id, id) }.getOrDefault(false)
@@ -495,8 +506,8 @@ class CodeWorkshopPanel(
                     app.sourcePatchEngine.restore(project, preview, approval)
                 }
                 result.onSuccess { restored ->
-                    val message = if (restored.snapshotRemoved) "Исходное содержимое восстановлено и снимок удалён."
-                        else "Содержимое восстановлено, но резервный снимок не удалось удалить."
+                    val message = if (!restored.snapshotRemoved) "Исходное содержимое восстановлено. Запись об операции сохранена в истории."
+                        else "Содержимое восстановлено, но не удалось обновить статус истории. Резервный снимок сохранён."
                     showMessage(message)
                     if (openedDocument?.relativePath == path) readDocument(project, path)
                     showRecoveryCenter()
