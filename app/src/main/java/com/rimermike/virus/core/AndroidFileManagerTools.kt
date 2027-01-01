@@ -123,10 +123,17 @@ private class AndroidSafWorkspace(context: Context) {
     }
     private fun parentOf(uri: Uri): Uri {
         val tree = root() ?: throw IllegalStateException("Папка не выбрана.")
-        val id = DocumentsContract.getDocumentId(uri)
-        val parentId = id.substringBeforeLast('/', "")
-        require(parentId.isNotEmpty()) { "Нельзя переименовать или переместить корневую папку." }
-        return DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
+        val targetId = DocumentsContract.getDocumentId(uri)
+        fun locate(folder: Uri, depth: Int): Uri? {
+            if (depth > 8) return null
+            for (child in children(folder)) {
+                if (DocumentsContract.getDocumentId(child) == targetId) return folder
+                if (isDirectory(child)) locate(child, depth + 1)?.let { return it }
+            }
+            return null
+        }
+        return locate(rootDocument(tree), 0)
+            ?: throw IllegalArgumentException("Не удалось определить родительскую папку выбранного объекта.")
     }
     private fun isDirectory(uri: Uri): Boolean = mime(uri) == DocumentsContract.Document.MIME_TYPE_DIR
     private fun validName(name: String): Boolean = name.isNotBlank() && name.length <= 180 &&
