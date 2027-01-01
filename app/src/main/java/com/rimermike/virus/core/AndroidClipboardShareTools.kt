@@ -36,7 +36,7 @@ class AndroidClipboardWriteTool(context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor(
         "android.clipboard_write",
         "Replace the current Android clipboard with user-provided plain text.",
-        ActionRisk.SAFE
+        ActionRisk.REQUIRES_CONFIRMATION
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -57,7 +57,7 @@ class AndroidShareTextTool(context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor(
         "android.share_text",
         "Open Android Sharesheet for plain text; the user chooses the destination and confirms sending.",
-        ActionRisk.SAFE
+        ActionRisk.REQUIRES_CONFIRMATION
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -83,7 +83,7 @@ class AndroidShareSelectedFileTool(context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor(
         "android.share_file",
         "Open Android Sharesheet for the document most recently selected by the user.",
-        ActionRisk.SAFE
+        ActionRisk.REQUIRES_CONFIRMATION
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
