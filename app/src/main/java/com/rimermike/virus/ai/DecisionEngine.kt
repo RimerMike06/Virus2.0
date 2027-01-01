@@ -20,8 +20,7 @@ data class DecisionRoute(
 
 object DecisionEngine {
     private val explicitTaskPhrases = listOf(
-        "составь план", "создай план", "спланируй", "выполни задачу",
-        "запусти задачу", "выполни автономную", "запусти автономную"
+        "выполни задачу", "запусти задачу", "выполни автономную", "запусти автономную"
     )
 
     private val actionPatterns = listOf(
