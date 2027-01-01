@@ -429,7 +429,7 @@ class MainActivity : Activity() {
             EditText(this).apply {
                 this.hint = hint
                 setSingleLine(true)
-            }.also(fields::addView)
+            }.also { fields.addView(it) }
         }
         AlertDialog.Builder(this).setTitle(title).setView(fields)
             .setPositiveButton("Далее") { _, _ -> onSubmit(inputs.map { it.text?.toString()?.trim().orEmpty() }) }
@@ -456,7 +456,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_SELECT_FILE_TREE && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
-            AndroidFileManagerToolPack.rememberTree(this, uri, data.flags)
+            AndroidFileManagerToolPack.rememberTree(this, uri, data?.flags ?: 0)
             showMessage("Рабочая папка выбрана: " + uri.lastPathSegment.orEmpty())
             return
         }
