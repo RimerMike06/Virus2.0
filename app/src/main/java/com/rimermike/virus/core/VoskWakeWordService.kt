@@ -273,7 +273,7 @@ class VoskWakeWordService : Service(), RecognitionListener {
             } catch (error: Exception) {
                 "Не удалось обработать голосовую команду: ${error.message ?: error.javaClass.simpleName}"
             }
-            updateNotification("Команда обработана. Ответ озвучивается…")
+            updateNotification("Команда распознана локально. VIRUS готовит ответ…")
             if (ttsReady && tts != null) {
                 val result = tts?.speak(response.take(MAX_SPOKEN_CHARS), TextToSpeech.QUEUE_FLUSH, null, "virus-voice-result")
                 if (result == TextToSpeech.ERROR) resumeListeningAfterCommand()
