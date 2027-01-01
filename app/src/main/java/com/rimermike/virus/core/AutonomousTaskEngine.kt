@@ -274,7 +274,8 @@ class AutonomousTaskEngine(
                 StepExecutionResult(
                     false,
                     error.message ?: error.javaClass.simpleName,
-                    retryable = false
+                    retryable = false,
+                    outcomeUnknown = true
                 )
             }
 
