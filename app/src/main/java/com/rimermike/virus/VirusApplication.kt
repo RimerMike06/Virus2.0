@@ -33,6 +33,7 @@ import com.rimermike.virus.development.AndroidSafProjectWorkspaceProvider
 import com.rimermike.virus.development.ProjectUnderstanding
 import com.rimermike.virus.development.ProjectAssistantContextProvider
 import com.rimermike.virus.development.SourcePatchEngine
+import com.rimermike.virus.development.ProjectBatchPatchEngine
 import com.rimermike.virus.development.AndroidProjectPatchSnapshotStore
 
 class VirusApplication : Application() {
@@ -52,6 +53,8 @@ class VirusApplication : Application() {
     /** Revision-aware preview/apply/restore engine; callers must pass explicit approval before writes. */
     val projectPatchSnapshotStore by lazy { AndroidProjectPatchSnapshotStore(applicationContext, credentials) }
     val sourcePatchEngine by lazy { SourcePatchEngine(projectWorkspaceProvider, projectPatchSnapshotStore) }
+    /** Single-confirmation multi-file patch workflow with guarded compensating restore. */
+    val batchPatchEngine by lazy { ProjectBatchPatchEngine(projectWorkspaceProvider, projectPatchSnapshotStore) }
     private val taskAssistant by lazy {
         AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback, { text -> ProjectAssistantContextProvider(projectWorkspaceStore, projectUnderstanding).contextFor(text) })
     }
