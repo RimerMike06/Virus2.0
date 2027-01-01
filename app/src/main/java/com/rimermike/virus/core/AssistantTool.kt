@@ -15,7 +15,12 @@ data class AssistantToolDescriptor(
     val inputSchema: JSONObject? = null
 )
 data class ToolExecutionContext(val explicitlyConfirmed: Boolean = false)
-data class ToolExecutionResult(val success: Boolean, val message: String)
+data class ToolExecutionResult(
+    val success: Boolean,
+    val message: String,
+    /** True when a confirmed side effect may have occurred before an unexpected exception. */
+    val outcomeUnknown: Boolean = false
+)
 
 class ToolApproval internal constructor(internal val nonce: String, internal val toolId: String, internal val argumentsDigest: String)
 
@@ -115,7 +120,13 @@ class AssistantToolRegistry(private val permissionGate: PermissionGate = Permiss
         return try {
             tool.execute(arguments, ToolExecutionContext(explicitlyConfirmed = requiresApproval))
         } catch (error: Exception) {
-            ToolExecutionResult(false, "Ошибка инструмента: " + (error.message ?: "неизвестная ошибка"))
+            // An unexpected exception can happen after an external side effect.
+            // For an approved operation, fail closed and prevent automatic replay.
+            ToolExecutionResult(
+                false,
+                "Ошибка инструмента: " + (error.message ?: "неизвестная ошибка"),
+                outcomeUnknown = requiresApproval
+            )
         }
     }
 }
