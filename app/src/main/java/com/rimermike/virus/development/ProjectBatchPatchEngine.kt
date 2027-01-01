@@ -153,12 +153,18 @@ class ProjectBatchPatchEngine(
         val applied = mutableListOf<SavedOriginal>()
         for (item in saved) {
             try {
-                val written = provider.writeText(
+                provider.writeText(
                     workspace, item.change.relativePath, item.change.proposedContent,
                     item.change.expectedRevision
                 )
                 applied += item
-                snapshotStore.markApplied(workspace.id, item.snapshotId, written.revision)
+                val verified = provider.readText(
+                    workspace, item.change.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES
+                )
+                require(verified.content == item.change.proposedContent) {
+                    "Записанное содержимое файла " + item.change.relativePath + " не совпало с предложенным."
+                }
+                snapshotStore.markApplied(workspace.id, item.snapshotId, verified.revision)
             } catch (error: Exception) {
                 // A provider can fail after opening its output stream. Inspect the file
                 // before deciding whether compensation is safe or even necessary.
@@ -166,7 +172,7 @@ class ProjectBatchPatchEngine(
                     provider.readText(workspace, item.change.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
                 }.getOrNull()
                 if (observed?.content == item.change.proposedContent) {
-                    applied += item
+                    if (applied.none { it.snapshotId == item.snapshotId }) applied += item
                     runCatching { snapshotStore.markApplied(workspace.id, item.snapshotId, observed.revision) }
                 } else if (observed?.content == item.change.originalContent) {
                     // This file remained untouched.
