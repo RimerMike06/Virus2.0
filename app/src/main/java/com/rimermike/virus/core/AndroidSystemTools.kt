@@ -134,7 +134,7 @@ class AndroidSensorsTool(context: Context) : AndroidReadOnlyTool(context.applica
         val manager = appContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val sensors = manager.getSensorList(Sensor.TYPE_ALL)
         val lines = sensors.take(80).map { "${it.name} (type=${it.type}, vendor=${it.vendor})" }
-        success("Доступные датчики: ${sensors.size}", lines + if (sensors.size > 80) listOf("…список ограничен 80 датчиками") else emptyList() + "Источник: SensorManager")
+        success("Доступные датчики: ${sensors.size}", lines + (if (sensors.size > 80) listOf("…список ограничен 80 датчиками") else emptyList()) + "Источник: SensorManager")
     } catch (e: Exception) { failure("Не удалось получить список датчиков", e) }
 }
 
