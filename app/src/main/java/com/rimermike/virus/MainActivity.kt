@@ -48,6 +48,8 @@ import com.rimermike.virus.core.AndroidFileManagerToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import com.rimermike.virus.core.VirusAccessibilityService
 import com.rimermike.virus.development.ProjectKind
+import com.rimermike.virus.development.ProjectWorkspace
+import com.rimermike.virus.development.ProjectTextDocument
 import com.rimermike.virus.development.ProjectAssistantContextProvider
 import com.rimermike.virus.development.CodeWorkshopPanel
 import java.util.UUID
@@ -87,9 +89,13 @@ class MainActivity : Activity() {
     private val learningMemory by lazy { (application as VirusApplication).learningMemory }
     private val learningFeedback by lazy { (application as VirusApplication).learningFeedback }
     private val strategyMemory by lazy { (application as VirusApplication).strategyMemory }
+    private var activeCodeWorkshopProject: ProjectWorkspace? = null
+    private var activeCodeWorkshopDocument: ProjectTextDocument? = null
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback, { text ->
         val app = application as VirusApplication
-        ProjectAssistantContextProvider(app.projectWorkspaceStore, app.projectUnderstanding).contextFor(text)
+        ProjectAssistantContextProvider(app.projectWorkspaceStore, app.projectUnderstanding).contextFor(
+            text, activeCodeWorkshopProject, activeCodeWorkshopDocument
+        )
     }) }
     private val taskPlanner by lazy { TaskPlanner(providerClient, learningMemory, learningFeedback, strategyMemory) }
     private val skillStore by lazy { SkillStore(applicationContext) }
@@ -507,10 +513,17 @@ class MainActivity : Activity() {
         })
         content.addView(chatPanel)
         content.addView(space(14))
-        content.addView(CodeWorkshopPanel(this) {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            startActivityForResult(intent, REQUEST_SELECT_PROJECT_TREE)
-        })
+        content.addView(CodeWorkshopPanel(
+            this,
+            onAddProject = {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                startActivityForResult(intent, REQUEST_SELECT_PROJECT_TREE)
+            },
+            onActiveDocumentChanged = { project, document ->
+                activeCodeWorkshopProject = project
+                activeCodeWorkshopDocument = document
+            }
+        ))
         content.addView(space(14))
         val accessibilityPanel = panel(
             "Управление экраном",
