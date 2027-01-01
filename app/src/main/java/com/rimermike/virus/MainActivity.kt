@@ -519,7 +519,7 @@ class MainActivity : Activity() {
         })
         content.addView(chatPanel)
         content.addView(space(14))
-        codeWorkshopPanel = CodeWorkshopPanel(
+        val workshopPanel = CodeWorkshopPanel(
             this,
             onAddProject = {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -530,7 +530,8 @@ class MainActivity : Activity() {
                 activeCodeWorkshopDocument = document
             }
         )
-        content.addView(codeWorkshopPanel)
+        codeWorkshopPanel = workshopPanel
+        content.addView(workshopPanel)
         content.addView(space(14))
         val accessibilityPanel = panel(
             "Управление экраном",
