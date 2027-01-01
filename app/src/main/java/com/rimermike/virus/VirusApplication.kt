@@ -4,6 +4,8 @@ import android.app.Application
 import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.ChatMemoryStore
+import com.rimermike.virus.ai.PendingToolApproval
+import org.json.JSONObject
 import com.rimermike.virus.ai.SkillStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidAppManagementToolPack
@@ -96,7 +98,52 @@ class VirusApplication : Application() {
             return details + ". Задача сохранена и поставлена в очередь WorkManager. " +
                 "Действия с побочными эффектами будут остановлены до отдельного подтверждения."
         }
-        return taskAssistant.reply(text, toolRegistry).answer
+        if (pendingVoiceApproval() != null) {
+            return "У VIRUS уже есть действие, ожидающее подтверждения. Открой приложение и сначала реши, выполнять ли его."
+        }
+        val reply = taskAssistant.reply(text, toolRegistry)
+        reply.pendingToolApproval?.let { proposal ->
+            savePendingVoiceApproval(proposal)
+            return "Я подготовил действие ${proposal.toolId}, но не выполнил его. Открой VIRUS, чтобы проверить параметры и подтвердить или отклонить операцию."
+        }
+        return reply.answer
+    }
+
+    fun savePendingVoiceApproval(proposal: PendingToolApproval) {
+        val args = JSONObject()
+        proposal.arguments.forEach { (key, value) -> args.put(key, value) }
+        val payload = JSONObject()
+            .put("toolId", proposal.toolId)
+            .put("description", proposal.description)
+            .put("arguments", args)
+        getSharedPreferences(VOICE_APPROVAL_PREFS, MODE_PRIVATE)
+            .edit().putString(KEY_PENDING_VOICE_APPROVAL, payload.toString()).apply()
+    }
+
+    fun pendingVoiceApproval(): PendingToolApproval? {
+        val raw = getSharedPreferences(VOICE_APPROVAL_PREFS, MODE_PRIVATE)
+            .getString(KEY_PENDING_VOICE_APPROVAL, null) ?: return null
+        return try {
+            val payload = JSONObject(raw)
+            val argsJson = payload.optJSONObject("arguments") ?: JSONObject()
+            val args = linkedMapOf<String, String>()
+            val keys = argsJson.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = argsJson.opt(key)
+                if (value != null && value != JSONObject.NULL) args[key] = value.toString()
+            }
+            PendingToolApproval(
+                toolId = payload.getString("toolId"),
+                description = payload.optString("description"),
+                arguments = args
+            )
+        } catch (_: Exception) { null }
+    }
+
+    fun clearPendingVoiceApproval() {
+        getSharedPreferences(VOICE_APPROVAL_PREFS, MODE_PRIVATE)
+            .edit().remove(KEY_PENDING_VOICE_APPROVAL).apply()
     }
 
     override fun onCreate() {
@@ -107,5 +154,10 @@ class VirusApplication : Application() {
         // Import all legacy task states once. The old preferences are deliberately
         // retained as a recovery source; nothing is deleted during migration.
         taskStore.importLegacy(SharedPreferencesAutonomousTaskStore(this))
+    }
+
+    companion object {
+        private const val VOICE_APPROVAL_PREFS = "virus_voice_approval"
+        private const val KEY_PENDING_VOICE_APPROVAL = "pending"
     }
 }
