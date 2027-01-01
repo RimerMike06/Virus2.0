@@ -51,6 +51,24 @@ class RoomAutonomousTaskStoreTest {
         assertEquals(listOf("in-flight"), store.pending().map { it.id })
     }
 
+    @Test fun persistsInterruptedStepOutcomeAndReplanCount() {
+        val interrupted = task("interrupted", AutonomousTaskStatus.FAILED).copy(
+            currentStep = 0,
+            replanCount = 1,
+            steps = listOf(
+                AutonomousStep(
+                    instruction = "possibly applied operation",
+                    status = AutonomousStepStatus.FAILED,
+                    attempts = 1,
+                    lastResult = "process stopped",
+                    outcomeUnknown = true
+                )
+            )
+        )
+        store.save(interrupted)
+        assertEquals(interrupted, store.get("interrupted"))
+    }
+
     @Test fun pendingIncludesApprovalButExcludesTerminalTasks() {
         store.save(task("running", AutonomousTaskStatus.RUNNING))
         store.save(task("approval", AutonomousTaskStatus.WAITING_FOR_APPROVAL))
