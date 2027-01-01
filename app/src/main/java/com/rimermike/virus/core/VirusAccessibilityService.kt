@@ -102,7 +102,8 @@ class VirusAccessibilityService : AccessibilityService() {
                             "Не удалось записать PNG снимок."
                         }
                     }
-                    latestScreenshotFile = output\n                    future.complete(output)
+                    latestScreenshotFile = output
+                    future.complete(output)
                 } catch (error: Exception) {
                     future.completeExceptionally(error)
                 } finally {
@@ -131,8 +132,10 @@ class VirusAccessibilityService : AccessibilityService() {
         private const val MAX_NODES = 120
         private const val MAX_DEPTH = 12
         private const val SCREENSHOT_TIMEOUT_SECONDS = 12L
-        @Volatile private var instance: VirusAccessibilityService? = null\n        @Volatile private var latestScreenshotFile: File? = null
+        @Volatile private var instance: VirusAccessibilityService? = null
+        @Volatile private var latestScreenshotFile: File? = null
 
-        fun current(): VirusAccessibilityService? = instance\n        fun latestScreenshot(): File? = latestScreenshotFile?.takeIf { it.isFile }
+        fun current(): VirusAccessibilityService? = instance
+        fun latestScreenshot(): File? = latestScreenshotFile?.takeIf { it.isFile }
     }
 }
