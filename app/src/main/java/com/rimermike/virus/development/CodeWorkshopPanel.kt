@@ -226,10 +226,11 @@ class CodeWorkshopPanel(
      * Displays a complete-file proposal from the assistant. Nothing is written
      * until the user explicitly confirms against the document's original revision.
      */
-    fun offerAiProposal(relativePath: String, proposedContent: String) {
+    fun offerAiProposal(relativePath: String, expectedContent: String, proposedContent: String) {
         val project = selectedProject
         val original = openedDocument
-        if (project == null || original == null || original.relativePath != relativePath) {
+        if (project == null || original == null || original.relativePath != relativePath ||
+            editor.text?.toString() != expectedContent) {
             showMessage("Предложение относится к другому файлу. Открой исходный файл и повтори запрос.")
             return
         }
