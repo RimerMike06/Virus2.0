@@ -205,6 +205,10 @@ class AndroidFileBatchDeleteTool(context: Context) : AssistantTool {
     } catch (e: Exception) { ToolExecutionResult(false, "Пакетное удаление завершилось ошибкой: " + (e.message ?: e.javaClass.simpleName)) }
 }
 object AndroidFileManagerToolPack {
+    fun rememberTree(context: Context, uri: Uri, flags: Int) {
+        AndroidSafWorkspace(context).remember(uri, flags)
+    }
+
     fun registerInto(registry: AssistantToolRegistry, context: Context) {
         registry.register(AndroidFileListTool(context))
         registry.register(AndroidFolderCreateTool(context))
