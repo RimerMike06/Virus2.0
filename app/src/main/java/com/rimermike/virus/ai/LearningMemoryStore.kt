@@ -77,7 +77,7 @@ class LearningMemoryStore(
     fun findRelevant(query: String, limit: Int = 5, includeUnconfirmed: Boolean = false): List<LearningMemoryEntry> {
         if (query.isBlank() || limit <= 0) return emptyList()
         val ranked = load().asSequence()
-            .filter { includeUnconfirmed || it.trust == LearningMemoryTrust.CONFIRMED }
+            .filter { includeUnconfirmed || KnowledgeValidationEngine.evaluate(it).canUseAsContext }
             .map { it to LearningMemoryMatcher.score(query, it) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<LearningMemoryEntry, Int>> { it.second }
@@ -115,7 +115,7 @@ class LearningMemoryStore(
         val entries = findRelevant(query, limit, includeUnconfirmed = false)
         if (entries.isEmpty()) return ""
         return buildString {
-            append("Проверенные долговременные знания и опыт VIRUS (используй только если применимы):")
+            append("Долговременные записи, явно подтверждённые пользователем (это не независимая проверка фактов; используй только если применимы):")
             entries.forEach { entry ->
                 append("\n- ").append(entry.title).append(": ").append(entry.content)
                 if (entry.tags.isNotEmpty()) append(" [теги: ").append(entry.tags.joinToString(", ")).append("]")
