@@ -58,6 +58,7 @@ class MainActivity : Activity() {
         private const val REQUEST_VOICE_INPUT = 4108
         private const val REQUEST_RECORD_AUDIO = 4109
         private const val REQUEST_WAKE_WORD_PERMISSIONS = 4110
+        private const val REQUEST_TASK_NOTIFICATIONS = 4111
     }
     private var pendingTextToSave: String? = null
     private var pendingDiagnosticArchive: ByteArray? = null
@@ -237,6 +238,10 @@ class MainActivity : Activity() {
                                 }
                                 .setPositiveButton(if (planned == null) "Закрыть" else "Сохранить и запустить") { _, _ ->
                                     if (planned != null) {
+                                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_TASK_NOTIFICATIONS)
+                                        }
                                         try {
                                             val saved = (application as VirusApplication).taskEngine.create(
                                                 planned.title,
@@ -913,6 +918,12 @@ class MainActivity : Activity() {
                 startWakeWordService()
             } else {
                 showMessage("Для фоновой голосовой активации нужны разрешения на микрофон и уведомления.")
+            }
+            return
+        }
+        if (requestCode == REQUEST_TASK_NOTIFICATIONS) {
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                showMessage("Без разрешения на уведомления запросы подтверждения фоновых задач будут доступны только внутри VIRUS.")
             }
             return
         }
