@@ -23,9 +23,10 @@ class ToolKnowledgeCatalogTest {
             "android.battery", "android.memory", "android.storage", "android.cpu",
             "android.thermal", "android.sensors", "android.network",
             "android.notifications", "android.dnd", "terminal.read_only",
-            "android.screen_tree", "android.screen_screenshot", "android.screen_tap", "android.screen_swipe"
+            "android.screen_tree", "android.screen_screenshot", "android.screen_tap", "android.screen_swipe",
+            "android.screen_analyze"
         )
-        assertEquals(46, expected.size)
+        assertEquals(47, expected.size)
         assertEquals(expected, ToolKnowledgeCatalog.documentedToolIds)
     }
 
