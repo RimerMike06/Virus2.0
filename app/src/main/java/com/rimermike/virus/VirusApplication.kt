@@ -119,15 +119,21 @@ class VirusApplication : Application() {
             .put("toolId", proposal.toolId)
             .put("description", proposal.description)
             .put("arguments", args)
+        val encrypted = credentials.encryptLocalData(payload.toString())
         getSharedPreferences(VOICE_APPROVAL_PREFS, MODE_PRIVATE)
-            .edit().putString(KEY_PENDING_VOICE_APPROVAL, payload.toString()).apply()
+            .edit().putString(KEY_PENDING_VOICE_APPROVAL, ENCRYPTED_PREFIX + encrypted).apply()
     }
 
     fun pendingVoiceApproval(): PendingToolApproval? {
         val raw = getSharedPreferences(VOICE_APPROVAL_PREFS, MODE_PRIVATE)
             .getString(KEY_PENDING_VOICE_APPROVAL, null) ?: return null
         return try {
-            val payload = JSONObject(raw)
+            val plaintext = if (raw.startsWith(ENCRYPTED_PREFIX)) {
+                credentials.decryptLocalData(raw.removePrefix(ENCRYPTED_PREFIX))
+            } else {
+                raw
+            }
+            val payload = JSONObject(plaintext)
             val argsJson = payload.optJSONObject("arguments") ?: JSONObject()
             val args = linkedMapOf<String, String>()
             val keys = argsJson.keys()
@@ -162,5 +168,6 @@ class VirusApplication : Application() {
     companion object {
         private const val VOICE_APPROVAL_PREFS = "virus_voice_approval"
         private const val KEY_PENDING_VOICE_APPROVAL = "pending"
+        private const val ENCRYPTED_PREFIX = "keystore:v1:"
     }
 }
