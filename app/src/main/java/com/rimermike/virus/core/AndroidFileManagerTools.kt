@@ -85,7 +85,7 @@ private class AndroidSafWorkspace(context: Context) {
             "__virus_workspace_tree" to tree.toString(),
             "__virus_target_uris" to targets.joinToString("\n") { it.toString() },
             "__virus_resource_name" to label,
-            "__virus_resource_source" to rootName()
+            "__virus_resource_source" to name(rootDocument(tree))
         )
     }
 
