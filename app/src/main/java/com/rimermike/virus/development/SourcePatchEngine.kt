@@ -47,7 +47,8 @@ data class ProjectPatchSnapshot(
     val operationId: String = UUID.randomUUID().toString(),
     val operationKind: String = "SINGLE",
     val createdAtMillis: Long = System.currentTimeMillis(),
-    val restoredAtMillis: Long? = null
+    val restoredAtMillis: Long? = null,
+    val restoredRevision: String? = null
 )
 
 data class ProjectPatchApproval internal constructor(internal val nonce: String)
@@ -183,6 +184,7 @@ class SourcePatchEngine(
         val snapshot = requireNotNull(snapshotStore.get(workspace.id, snapshotId)) {
             "Снимок восстановления не найден."
         }
+        require(snapshot.restoredAtMillis == null) { "Эта операция уже отменена. Повторное восстановление запрещено." }
         val appliedRevision = requireNotNull(snapshot.appliedRevision) {
             "Снимок сохранён до записи, но результат применения ещё не подтверждён. Сначала проверь состояние файла."
         }
