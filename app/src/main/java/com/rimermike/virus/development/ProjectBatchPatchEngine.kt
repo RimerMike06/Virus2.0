@@ -59,7 +59,8 @@ data class ProjectBatchUndoFile(
     val snapshotId: String,
     val snapshot: ProjectPatchSnapshot,
     val expectedCurrentRevision: String,
-    val currentContent: String
+    val currentContent: String,
+    val alreadyOriginal: Boolean = false
 )
 
 data class ProjectBatchUndoPreview internal constructor(
@@ -259,10 +260,11 @@ class ProjectBatchPatchEngine(
                 "Для файла «${snapshot.relativePath}» не подтверждена ревизия применения. Общая отмена заблокирована."
             }
             val current = provider.readText(workspace, snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
-            require(current.revision == appliedRevision) {
+            val alreadyOriginal = current.content == snapshot.originalContent
+            require(alreadyOriginal || current.revision == appliedRevision) {
                 "Файл «${snapshot.relativePath}» изменился после пакетной операции. Ни один файл не был восстановлен."
             }
-            ProjectBatchUndoFile(id, snapshot, current.revision, current.content)
+            ProjectBatchUndoFile(id, snapshot, current.revision, current.content, alreadyOriginal)
         }.sortedBy { it.snapshot.relativePath }
         return ProjectBatchUndoPreview(workspace.id, operationId, files)
     }
@@ -299,13 +301,19 @@ class ProjectBatchPatchEngine(
             }
             val latest = provider.readText(workspace, item.snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
             require(latest.revision == item.expectedCurrentRevision && latest.content == item.currentContent &&
-                latest.revision == stored.appliedRevision) {
+                (item.alreadyOriginal && latest.content == stored.originalContent ||
+                    !item.alreadyOriginal && latest.revision == stored.appliedRevision)) {
                 "Файл «${item.snapshot.relativePath}» изменился после предпросмотра. Ни один файл не был восстановлен."
             }
         }
         val outcomes = mutableListOf<ProjectBatchFileOutcome>()
         for (item in preview.files) {
             try {
+                if (item.alreadyOriginal) {
+                    snapshotStore.markRestored(workspace.id, item.snapshotId, item.expectedCurrentRevision)
+                    outcomes += ProjectBatchFileOutcome(item.snapshot.relativePath, "RESTORED", "Исходное содержимое уже на месте; состояние операции зафиксировано.")
+                    continue
+                }
                 provider.writeText(
                     workspace, item.snapshot.relativePath, item.snapshot.originalContent, item.expectedCurrentRevision
                 )
