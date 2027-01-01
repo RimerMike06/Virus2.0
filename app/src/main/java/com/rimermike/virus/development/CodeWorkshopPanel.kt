@@ -110,6 +110,19 @@ class CodeWorkshopPanel(
     }
 
     private fun chooseProject() {
+        if (hasUnsavedChanges()) {
+            AlertDialog.Builder(context)
+                .setTitle("Есть несохранённые изменения")
+                .setMessage("Сначала сохрани открытый файл или откажись от изменений.")
+                .setPositiveButton("Отказаться") { _, _ -> showProjectChooser() }
+                .setNegativeButton("Отмена", null)
+                .show()
+            return
+        }
+        showProjectChooser()
+    }
+
+    private fun showProjectChooser() {
         val projects = runCatching { app.projectWorkspaceStore.list() }.getOrElse {
             showMessage("Не удалось получить проекты: ${it.message ?: it.javaClass.simpleName}")
             return
@@ -165,6 +178,19 @@ class CodeWorkshopPanel(
     }
 
     private fun openDocument(project: ProjectWorkspace, path: String) {
+        if (hasUnsavedChanges()) {
+            AlertDialog.Builder(context)
+                .setTitle("Есть несохранённые изменения")
+                .setMessage("Открыть другой файл без сохранения текущих изменений?")
+                .setPositiveButton("Открыть без сохранения") { _, _ -> readDocument(project, path) }
+                .setNegativeButton("Отмена", null)
+                .show()
+            return
+        }
+        readDocument(project, path)
+    }
+
+    private fun readDocument(project: ProjectWorkspace, path: String) {
         val document = runCatching {
             app.projectWorkspaceProvider.readText(project, path, MAX_EDITOR_BYTES)
         }.getOrElse {
@@ -177,6 +203,9 @@ class CodeWorkshopPanel(
         editor.setText(document.content)
         editor.setSelection(editor.text.length)
     }
+
+    private fun hasUnsavedChanges(): Boolean =
+        openedDocument?.content != null && editor.text?.toString() != openedDocument?.content
 
     private fun saveDocument() {
         val project = selectedProject ?: run {
