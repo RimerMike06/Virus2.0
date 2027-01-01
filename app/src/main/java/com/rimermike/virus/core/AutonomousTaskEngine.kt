@@ -103,6 +103,14 @@ class AutonomousTaskEngine(
     fun submit(goal: String, successCriteria: String, steps: List<String>): AutonomousTask =
         run(create(goal, successCriteria, steps).id)
 
+    @Synchronized
+    fun canReplan(taskId: String): Boolean {
+        val task = store.get(taskId) ?: return false
+        return task.status == AutonomousTaskStatus.FAILED &&
+            task.replanCount < policy.maxReplans &&
+            task.steps.drop(task.currentStep).none { it.outcomeUnknown }
+    }
+
     /**
      * Replace only the failed and not-yet-run tail of a task. Completed checkpoints
      * are retained. Replanning is refused after an approval claim or any step whose
