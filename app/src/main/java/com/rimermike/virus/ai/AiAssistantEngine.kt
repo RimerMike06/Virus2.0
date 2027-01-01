@@ -38,7 +38,8 @@ private data class ToolConversationOutcome(
 class AiAssistantEngine(
     private val provider: AiProviderClient,
     private val memory: ChatMemoryStore,
-    private val skillStore: SkillStore? = null
+    private val skillStore: SkillStore? = null,
+    private val learningMemory: LearningMemoryStore? = null
 ) {
     @Synchronized
     fun reply(userText: String, tools: AssistantToolRegistry? = null): AssistantReply {
@@ -233,7 +234,8 @@ VIRUS покажет пользователю инструмент и парам
     ): String {
         val catalog = if (descriptors.isEmpty()) "" else ToolKnowledgeCatalog.render(descriptors)
         val skills = skillStore?.renderForPrompt(userText, registeredToolIds).orEmpty()
-        return listOf(VirusPersona.SYSTEM_PROMPT, catalog, skills)
+        val learnedContext = learningMemory?.renderForPrompt(userText).orEmpty()
+        return listOf(VirusPersona.SYSTEM_PROMPT, catalog, skills, learnedContext)
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
     }
