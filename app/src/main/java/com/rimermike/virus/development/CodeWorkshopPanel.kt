@@ -532,7 +532,7 @@ class CodeWorkshopPanel(
             app.projectPatchSnapshotStore.listIds(project.id).mapNotNull { id ->
                 app.projectPatchSnapshotStore.get(project.id, id)
             }.filter { it.relativePath == relativePath }.flatMap { snapshot ->
-                buildList {
+                mutableListOf<HistoricalFileVersion>().apply {
                     add(HistoricalFileVersion(
                         "Исходная • " + snapshot.originalRevision.take(12) + " • " + snapshot.createdAtMillis,
                         snapshot.originalRevision, snapshot.originalContent, snapshot.createdAtMillis
