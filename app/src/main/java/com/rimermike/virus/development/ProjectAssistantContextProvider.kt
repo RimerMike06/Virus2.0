@@ -60,7 +60,7 @@ class ProjectAssistantContextProvider(
                 append("Не включай файлы, которые не требуется менять. Сохраняй совместимость между всеми файлами пакета. ")
                 append("После краткого пояснения выведи ровно один блок следующего формата, без Markdown-кодовых ограждений:\n")
                 append(BATCH_PROPOSAL_BEGIN).append("\n")
-                append("{\\"workspaceId\\":\\"ID_ПРОЕКТА_ИЗ_КОНТЕКСТА\\",\\"files\\":[{\\"path\\":\\"relative/path\\",\\"originalContent\\":\\"точный исходный текст\\",\\"proposedContent\\":\\"полный новый текст\\"}]}\n")
+                append("{\"workspaceId\":\"ID_ПРОЕКТА_ИЗ_КОНТЕКСТА\",\"files\":[{\"path\":\"relative/path\",\"originalContent\":\"точный исходный текст\",\"proposedContent\":\"полный новый текст\"}]}\n")
                 append(BATCH_PROPOSAL_END).append("\n")
                 append("JSON должен быть корректным: экранируй переводы строк и кавычки. Не помещай маркеры внутрь JSON. ")
                 append("Максимум 20 файлов; один файл не более 256 KiB. Не утверждай, что изменения уже применены, сохранены, собраны или проверены.\n")
