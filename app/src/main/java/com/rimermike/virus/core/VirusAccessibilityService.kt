@@ -4,10 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
-import android.hardware.HardwareBuffer
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -33,8 +30,8 @@ class VirusAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    fun readVisibleTree(): String {
-        val root = rootInActiveWindow ?: return "Нет активного окна или Android не предоставил дерево интерфейса."
+    fun readVisibleTree(): String = onMain {
+        val root = rootInActiveWindow ?: return@onMain "Нет активного окна или Android не предоставил дерево интерфейса."
         val lines = mutableListOf<String>()
         fun visit(node: AccessibilityNodeInfo, depth: Int) {
             if (lines.size >= MAX_NODES || depth > MAX_DEPTH) return
@@ -60,16 +57,16 @@ class VirusAccessibilityService : AccessibilityService() {
         else "Дерево активного окна (ограничено $MAX_NODES элементами):\n" + lines.joinToString("\n")
     }
 
-    fun tapText(query: String): String {
+    fun tapText(query: String): Pair<Boolean, String> = onMain {
         require(query.isNotBlank()) { "Укажи текст или описание элемента для нажатия." }
-        val root = rootInActiveWindow ?: return "Нет активного окна."
+        val root = rootInActiveWindow ?: return@onMain false to "Нет активного окна."
         val matches = root.findAccessibilityNodeInfosByText(query)
-        val target = matches.firstOrNull() ?: return "Элемент с текстом «$query» не найден."
+        val target = matches.firstOrNull() ?: return@onMain false to "Элемент с текстом «$query» не найден."
         var clickable: AccessibilityNodeInfo? = target
         while (clickable != null && !clickable.isClickable) clickable = clickable.parent
         val success = (clickable ?: target).performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        return if (success) "Android принял команду нажатия элемента «$query»."
-        else "Android отклонил нажатие элемента «$query»."
+        if (success) true to "Android принял команду нажатия элемента «$query»."
+        else false to "Android отклонил нажатие элемента «$query»."
     }
 
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): CompletableFuture<Boolean> {
@@ -78,11 +75,13 @@ class VirusAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
             .build()
-        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) { result.complete(true) }
-            override fun onCancelled(gestureDescription: GestureDescription?) { result.complete(false) }
-        }, null)
-        if (!accepted) result.complete(false)
+        onMain {
+            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) { result.complete(true) }
+                override fun onCancelled(gestureDescription: GestureDescription?) { result.complete(false) }
+            }, null)
+            if (!accepted) result.complete(false)
+        }
         return result
     }
 
@@ -91,7 +90,7 @@ class VirusAccessibilityService : AccessibilityService() {
             "Системный снимок экрана через Accessibility API доступен начиная с Android 11."
         }
         val future = CompletableFuture<File>()
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+        onMain { takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(screenshot: ScreenshotResult) {
                 var bitmap: Bitmap? = null
                 try {
@@ -115,8 +114,17 @@ class VirusAccessibilityService : AccessibilityService() {
             override fun onFailure(errorCode: Int) {
                 future.completeExceptionally(IllegalStateException("Android не разрешил снимок экрана. Код: $errorCode"))
             }
-        })
+        }) }
         return future.get(SCREENSHOT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    }
+
+    private fun <T> onMain(block: () -> T): T {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return block()
+        val future = CompletableFuture<T>()
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try { future.complete(block()) } catch (error: Throwable) { future.completeExceptionally(error) }
+        }
+        return future.get(5, TimeUnit.SECONDS)
     }
 
     companion object {
