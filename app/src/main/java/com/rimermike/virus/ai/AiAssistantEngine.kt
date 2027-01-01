@@ -19,7 +19,8 @@ private data class ToolConversationOutcome(
 /** Provider gateway, tool execution and local conversation memory. */
 class AiAssistantEngine(
     private val provider: AiProviderClient,
-    private val memory: ChatMemoryStore
+    private val memory: ChatMemoryStore,
+    private val skillStore: SkillStore? = null
 ) {
     @Synchronized
     fun reply(userText: String, tools: AssistantToolRegistry? = null): AssistantReply {
@@ -28,7 +29,7 @@ class AiAssistantEngine(
         val previous = memory.load()
         val context = (previous + ChatMessage("user", text)).takeLast(MAX_CONTEXT_MESSAGES)
         val descriptors = tools?.descriptors().orEmpty()
-        val systemPrompt = buildSystemPrompt(descriptors)
+        val systemPrompt = buildSystemPrompt(descriptors, text)
         val answer = if (tools == null || descriptors.isEmpty()) {
             provider.sendConversation(systemPrompt, context)
         } else {
@@ -92,9 +93,15 @@ class AiAssistantEngine(
         }
     }
 
-    private fun buildSystemPrompt(descriptors: List<com.rimermike.virus.core.AssistantToolDescriptor>): String {
+    private fun buildSystemPrompt(
+        descriptors: List<com.rimermike.virus.core.AssistantToolDescriptor>,
+        userText: String
+    ): String {
         val catalog = if (descriptors.isEmpty()) "" else ToolKnowledgeCatalog.render(descriptors)
-        return if (catalog.isBlank()) VirusPersona.SYSTEM_PROMPT else VirusPersona.SYSTEM_PROMPT + "\n\n" + catalog
+        val skills = skillStore?.renderForPrompt(userText, descriptors.map { it.id }.toSet()).orEmpty()
+        return listOf(VirusPersona.SYSTEM_PROMPT, catalog, skills)
+            .filter { it.isNotBlank() }
+            .joinToString("\n\n")
     }
 
     private fun runToolConversation(
