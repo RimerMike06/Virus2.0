@@ -10,7 +10,9 @@ data class AutonomousStep(
     val instruction: String,
     val status: AutonomousStepStatus = AutonomousStepStatus.PENDING,
     val attempts: Int = 0,
-    val lastResult: String? = null
+    val lastResult: String? = null,
+    /** Persisted guard against replay/replanning after an ambiguous side effect. */
+    val outcomeUnknown: Boolean = false
 )
 
 data class AutonomousTask(
