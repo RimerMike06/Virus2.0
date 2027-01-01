@@ -25,7 +25,7 @@ object ErrorAnalysisAnalyzer {
     fun classify(entry: ErrorAnalysisEntry): ErrorCauseHypothesis {
         val explicitCause = entry.cause?.takeIf { entry.causeVerified }
         if (explicitCause != null) {
-            val category = categoryFor(entry, explicitCause)
+            val category = categoryForExplicitCause(entry, explicitCause)
             return ErrorCauseHypothesis(category, 100, explicitCause, true)
         }
         val category = categoryFor(entry, entry.evidence)
@@ -44,6 +44,21 @@ object ErrorAnalysisAnalyzer {
             ErrorCauseCategory.UNKNOWN -> 0
         }
         return ErrorCauseHypothesis(category, confidence, rationale, false)
+    }
+
+    private fun categoryForExplicitCause(entry: ErrorAnalysisEntry, text: String): ErrorCauseCategory {
+        val evidence = text.lowercase()
+        return when {
+            listOf("permission", "разрешен", "denied", "securityexception").any { it in evidence } ->
+                ErrorCauseCategory.TOOL_OR_PERMISSION
+            listOf("timeout", "timed out", "network", "соединен", "http", "provider", "сеть").any { it in evidence } ->
+                ErrorCauseCategory.NETWORK_OR_PROVIDER
+            listOf("verify", "verification", "провер", "критери").any { it in evidence } ->
+                ErrorCauseCategory.RESULT_VERIFICATION
+            listOf("plan", "план", "constraint", "ограничен").any { it in evidence } ->
+                ErrorCauseCategory.PLANNING_OR_CONSTRAINTS
+            else -> categoryFor(entry, text)
+        }
     }
 
     private fun categoryFor(entry: ErrorAnalysisEntry, text: String): ErrorCauseCategory {
