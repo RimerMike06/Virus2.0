@@ -7,7 +7,10 @@ import org.json.JSONObject
 import java.util.Locale
 import java.util.UUID
 
-enum class StrategyOutcome { PROPOSED, EXECUTION_COMPLETED, FAILED, UNKNOWN, CANCELLED }
+enum class StrategyOutcome { PROPOSED, EXECUTION_COMPLETED, FAILED, UNKNOWN, CANCELLED;
+    val isReusableObservation: Boolean
+        get() = this == EXECUTION_COMPLETED || this == FAILED
+}
 
 data class StrategyMemoryEntry(
     val id: String = UUID.randomUUID().toString(),
@@ -93,7 +96,7 @@ class StrategyMemoryStore(
     /** Supplies only observed outcomes; unknown and merely proposed strategies are excluded. */
     fun renderForPrompt(goal: String, limit: Int = 4): String {
         val entries = load().asSequence()
-            .filter { it.outcome == StrategyOutcome.EXECUTION_COMPLETED || it.outcome == StrategyOutcome.FAILED }
+            .filter { it.outcome.isReusableObservation }
             .map { it to StrategyMemoryMatcher.score(goal, it) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<StrategyMemoryEntry, Int>> { it.second }
