@@ -7,7 +7,10 @@ data class TaskPlan(
     val title: String,
     val steps: List<String>,
     val cautions: List<String> = emptyList(),
-    val successCriteria: String = "Все шаги выполнены и подтверждены результатами инструментов."
+    val successCriteria: String = "Все шаги выполнены и подтверждены результатами инструментов.",
+    val chosenStrategy: String = "",
+    val strategyRationale: String = "",
+    val alternativesConsidered: List<String> = emptyList()
 )
 
 object TaskPlanParser {
@@ -46,7 +49,18 @@ object TaskPlanParser {
         val successCriteria = parsed.optString("successCriteria").trim().ifBlank {
             "Все шаги выполнены и подтверждены результатами инструментов."
         }
-        return TaskPlan(title, steps, cautions, successCriteria)
+        val chosenStrategy = parsed.optString("chosenStrategy").trim()
+        val strategyRationale = parsed.optString("strategyRationale").trim()
+        val alternativesConsidered = readTextArray(parsed.optJSONArray("alternativesConsidered"))
+        return TaskPlan(
+            title = title,
+            steps = steps,
+            cautions = cautions,
+            successCriteria = successCriteria,
+            chosenStrategy = chosenStrategy,
+            strategyRationale = strategyRationale,
+            alternativesConsidered = alternativesConsidered
+        )
     }
 
     private fun readTextArray(array: org.json.JSONArray?): List<String> =
@@ -101,9 +115,17 @@ class TaskPlanner(private val provider: AiProviderClient) {
         require(normalized.isNotBlank()) { "Опиши задачу для планирования." }
         val instructions = """
 Ты — планировщик задач VIRUS. Составь реалистичный план, но ничего не выполняй.
+Сначала самостоятельно сравни не менее двух реально применимых стратегий решения задачи.
+Оцени их по безопасности, вероятности достижения цели, требуемым разрешениям,
+обратимости действий, сложности и проверяемости результата. Выбери одну стратегию
+и построй план именно по ней. Не выбирай стратегию только потому, что она быстрее,
+если она заметно рискованнее. Не выдумывай доступные инструменты или гарантии.
+
 Верни только один JSON-объект без Markdown и пояснений в формате:
-{"title":"Краткое название","successCriteria":"Как проверить итог","steps":["Шаг 1","Шаг 2"],"cautions":["Ограничение или риск"]}
-От 2 до 6 конкретных шагов. Добавь конкретный successCriteria, по которому можно проверить результат. Не утверждай, что действия уже выполнены.
+{"title":"Краткое название","chosenStrategy":"Выбранная стратегия","strategyRationale":"Почему она лучше альтернатив","alternativesConsidered":["Альтернатива 1 и причина отказа","Альтернатива 2 и причина отказа"],"successCriteria":"Как проверить итог","steps":["Шаг 1","Шаг 2"],"cautions":["Ограничение или риск"]}
+От 2 до 6 конкретных шагов. Добавь конкретный successCriteria, по которому можно проверить результат.
+chosenStrategy, strategyRationale и alternativesConsidered обязательны: укажи минимум две альтернативы.
+Не утверждай, что действия уже выполнены.
 Если требуются недоступные инструменты, явно укажи это в cautions.
 Любое удаление или необратимое действие обозначь как требующее отдельного явного подтверждения пользователя.
 """.trimIndent()
@@ -121,8 +143,8 @@ class TaskPlanner(private val provider: AiProviderClient) {
             val repairPrompt = """
 Преобразуй исходный ответ в корректный JSON-объект плана VIRUS.
 Верни только JSON без Markdown и пояснений, строго с полями:
-{"title":"Краткое название","successCriteria":"Как проверить итог","steps":["Шаг 1","Шаг 2"],"cautions":[]}
-Сохрани смысл исходного ответа. Если из него нельзя извлечь конкретный план,
+{"title":"Краткое название","chosenStrategy":"Выбранная стратегия","strategyRationale":"Причина выбора","alternativesConsidered":["Альтернатива 1","Альтернатива 2"],"successCriteria":"Как проверить итог","steps":["Шаг 1","Шаг 2"],"cautions":[]}
+Сохрани смысл исходного ответа и стратегическое сравнение. Если сравнения нет, сформируй его заново. Если из него нельзя извлечь конкретный план,
 создай краткий безопасный план на основе исходной задачи. Не утверждай, что действия выполнены.
 Исходная задача: $normalized
 Исходный ответ модели:
