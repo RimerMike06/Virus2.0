@@ -1,5 +1,6 @@
 package com.rimermike.virus.core
 
+import android.annotation.SuppressLint
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
@@ -85,6 +86,7 @@ class VirusAccessibilityService : AccessibilityService() {
         return result
     }
 
+    @SuppressLint("NewApi")
     fun captureScreenshot(): File {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             "Системный снимок экрана через Accessibility API доступен начиная с Android 11."
