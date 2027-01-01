@@ -172,7 +172,7 @@ class AndroidUploadTool(context: Context) : AssistantTool {
 
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
         val rawUri = app.getSharedPreferences("virus_selected_document", Context.MODE_PRIVATE).getString("uri", null)
-            ?: return arguments
+            ?: error("Сначала выбери файл для отправки. Подтверждать нечего.")
         val uri = Uri.parse(rawUri)
         val bytes = app.contentResolver.openInputStream(uri)?.use {
             ApprovalResourceFingerprint.readBounded(it, SafeNetwork.MAX_DOWNLOAD_BYTES)
