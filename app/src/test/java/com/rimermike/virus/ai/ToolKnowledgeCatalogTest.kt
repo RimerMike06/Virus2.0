@@ -87,6 +87,20 @@ class ToolKnowledgeCatalogTest {
     }
 
     @Test
+    fun localArgumentValidationRejectsUnknownMissingAndWronglyTypedFields() {
+        val delete = AssistantToolDescriptor("android.file_delete", "Delete", ActionRisk.DESTRUCTIVE)
+        assertTrue(ToolKnowledgeCatalog.validateArguments(delete, emptyMap())!!.contains("обязательный"))
+        assertTrue(ToolKnowledgeCatalog.validateArguments(delete, mapOf("uri" to "content://x", "extra" to "x"))!!.contains("отсутствует"))
+        assertEquals(null, ToolKnowledgeCatalog.validateArguments(delete, mapOf("uri" to "content://x")))
+
+        val swipe = AssistantToolDescriptor("android.screen_swipe", "Swipe", ActionRisk.REQUIRES_CONFIRMATION)
+        assertTrue(ToolKnowledgeCatalog.validateArguments(
+            swipe,
+            mapOf("x1" to "left", "y1" to "1", "x2" to "2", "y2" to "3", "duration_ms" to "500")
+        )!!.contains("типу"))
+    }
+
+    @Test
     fun automaticExecutionAllowsOnlyReadOnlyArgumentsAndSafeRisk() {
         assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.battery", emptyMap(), ActionRisk.SAFE, "Проверь заряд батареи"))
         assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.volume", mapOf("action" to "get"), ActionRisk.SAFE, "Какая сейчас громкость?"))
