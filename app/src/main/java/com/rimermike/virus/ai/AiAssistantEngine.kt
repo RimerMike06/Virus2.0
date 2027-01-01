@@ -7,7 +7,17 @@ import com.rimermike.virus.core.StepExecutionResult
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class AssistantReply(val answer: String, val conversation: List<ChatMessage>)
+data class PendingToolApproval(
+    val toolId: String,
+    val description: String,
+    val arguments: Map<String, String>
+)
+
+data class AssistantReply(
+    val answer: String,
+    val conversation: List<ChatMessage>,
+    val pendingToolApproval: PendingToolApproval? = null
+)
 
 private data class PendingToolProposal(
     val toolId: String,
@@ -37,6 +47,7 @@ class AiAssistantEngine(
         val context = (previous + ChatMessage("user", text)).takeLast(MAX_CONTEXT_MESSAGES)
         val descriptors = tools?.descriptors().orEmpty()
         val systemPrompt = buildSystemPrompt(descriptors, text)
+        var pendingApproval: PendingToolApproval? = null
         val answer = if (tools == null || descriptors.isEmpty()) {
             provider.sendConversation(systemPrompt, context)
         } else {
@@ -44,9 +55,17 @@ class AiAssistantEngine(
                 systemPrompt,
                 context.map { ProviderMessage(it.role, it.content) },
                 tools,
-                ToolKnowledgeCatalog.providerDefinitions(descriptors)
+                ToolKnowledgeCatalog.providerDefinitions(descriptors),
+                captureApprovalProposal = true
             )
-            if (toolOutcome.answer.contains("не принял формат запроса с инструментами", ignoreCase = true)) {
+            if (toolOutcome.pendingProposal != null) {
+                pendingApproval = PendingToolApproval(
+                    toolOutcome.pendingProposal.toolId,
+                    toolOutcome.pendingProposal.description,
+                    toolOutcome.pendingProposal.arguments
+                )
+                "VIRUS подготовил действие «${pendingApproval!!.toolId}». Оно не выполнено и ожидает твоего одноразового подтверждения."
+            } else if (toolOutcome.answer.contains("не принял формат запроса с инструментами", ignoreCase = true)) {
                 provider.sendConversation(
                     systemPrompt + "\n\nВызов инструментов недоступен у подключённых провайдеров. Отвечай только текстом и не утверждай, что выполнял действия.",
                     context
@@ -59,7 +78,7 @@ class AiAssistantEngine(
         if (isProviderError(answer)) return AssistantReply(answer, previous)
         memory.append(ChatMessage("user", text))
         memory.append(ChatMessage("assistant", answer))
-        return AssistantReply(answer, memory.load())
+        return AssistantReply(answer, memory.load(), pendingApproval)
     }
 
     /** Executes one planned task step; success requires at least one successful tool call. */
@@ -245,6 +264,12 @@ VIRUS покажет пользователю инструмент и парам
         value.startsWith("Сначала настрой ИИ-провайдера") ||
             value.startsWith("Нет сохранённого API-ключа") ||
             value.startsWith("Ошибка подключения:")
+
+    @Synchronized
+    fun recordApprovedToolResult(toolId: String, result: String, success: Boolean) {
+        val status = if (success) "выполнено" else "не выполнено"
+        memory.append(ChatMessage("assistant", "Результат подтверждённого действия $toolId: $status. $result"))
+    }
 
     fun history(): List<ChatMessage> = memory.load()
     fun clearHistory() = memory.clear()
