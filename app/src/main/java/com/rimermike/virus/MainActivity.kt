@@ -1243,6 +1243,10 @@ class MainActivity : Activity() {
         val resourceHash = arguments["__virus_resource_sha256"]
         if (resourceName != null || resourceHash != null) {
             append("Зафиксированный объект: ").append(resourceName ?: "ресурс").append("\n")
+            append(
+                if (arguments.containsKey("__virus_resource_uri")) "Источник: выбранный документ Android\n"
+                else "Источник: снимок экрана VIRUS\n"
+            )
             resourceSize?.let { append("Размер: ").append(it).append(" байт\n") }
             resourceHash?.let { append("SHA-256: ").append(it).append("\n") }
         }
