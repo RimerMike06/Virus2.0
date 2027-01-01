@@ -134,7 +134,7 @@ class AiAssistantEngine(
             return ToolConversationOutcome(
                 answer = "Ожидается подтверждение операции ${request.toolId}.",
                 blockedTools = 1,
-                pendingProposal = PendingToolProposal(request.toolId, descriptor.description, request.arguments)
+                pendingProposal = PendingToolProposal(request.toolId, descriptor.description, registry.bindApprovalArguments(request.toolId, request.arguments) ?: request.arguments)
             )
         }
 
@@ -261,7 +261,7 @@ VIRUS покажет пользователю инструмент и парам
                     ?: return@mapNotNull null
                 if (ToolKnowledgeCatalog.validateArguments(descriptor, args) != null) return@mapNotNull null
                 if (!registry.requiresApproval(id, args)) return@mapNotNull null
-                PendingToolProposal(id, descriptor.description, args)
+                PendingToolProposal(id, descriptor.description, registry.bindApprovalArguments(id, args) ?: args)
             }
             if (approvalCandidates.isNotEmpty()) {
                 if (captureApprovalProposal && response.toolCalls.size == 1) {
@@ -322,7 +322,7 @@ VIRUS покажет пользователю инструмент и парам
                     !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk, userIntent) -> {
                         if (captureApprovalProposal && response.toolCalls.size == 1 &&
                             registry.requiresApproval(toolId, args)) {
-                            pendingProposal = PendingToolProposal(toolId, descriptor.description, args)
+                            pendingProposal = PendingToolProposal(toolId, descriptor.description, registry.bindApprovalArguments(toolId, args) ?: args)
                             blocked++
                             "Операция ожидает явного подтверждения пользователя."
                         } else {
