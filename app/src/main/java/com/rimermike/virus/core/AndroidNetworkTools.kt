@@ -81,7 +81,7 @@ private object SafeNetwork {
 }
 
 class AndroidBrowserTool(private val context: Context) : AssistantTool {
-    override val descriptor = AssistantToolDescriptor("network.browser", "Open a validated HTTPS URL in the user's browser.", ActionRisk.SAFE)
+    override val descriptor = AssistantToolDescriptor("network.browser", "Open a validated HTTPS URL in the user's browser.", ActionRisk.REQUIRES_CONFIRMATION)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         val raw = arguments["url"] ?: return ToolExecutionResult(false, "Не указан URL.")
         return try {
@@ -94,7 +94,7 @@ class AndroidBrowserTool(private val context: Context) : AssistantTool {
 }
 
 class AndroidHttpRequestTool : AssistantTool {
-    override val descriptor = AssistantToolDescriptor("network.http_get", "Perform a bounded HTTPS GET request and return response text.", ActionRisk.SAFE)
+    override val descriptor = AssistantToolDescriptor("network.http_get", "Perform a bounded HTTPS GET request and return response text.", ActionRisk.REQUIRES_CONFIRMATION)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
         val url = arguments["url"] ?: error("Не указан URL.")
         val (status, body) = SafeNetwork.request(url)
@@ -103,7 +103,7 @@ class AndroidHttpRequestTool : AssistantTool {
 }
 
 class AndroidApiConnectorTool : AssistantTool {
-    override val descriptor = AssistantToolDescriptor("network.api_get", "Call a public HTTPS JSON API using GET.", ActionRisk.SAFE)
+    override val descriptor = AssistantToolDescriptor("network.api_get", "Call a public HTTPS JSON API using GET.", ActionRisk.REQUIRES_CONFIRMATION)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
         val url = arguments["url"] ?: error("Не указан URL.")
         val (status, body) = SafeNetwork.request(url, 512 * 1024)
@@ -114,7 +114,7 @@ class AndroidApiConnectorTool : AssistantTool {
 
 class AndroidDownloadTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
-    override val descriptor = AssistantToolDescriptor("network.download", "Download a public HTTPS resource into app-private storage with a 10 MiB cap.", ActionRisk.SAFE)
+    override val descriptor = AssistantToolDescriptor("network.download", "Download a public HTTPS resource into app-private storage with a 10 MiB cap.", ActionRisk.REQUIRES_CONFIRMATION)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
         val url = arguments["url"] ?: error("Не указан URL.")
         val validated = SafeNetwork.validateHttps(url)
@@ -194,6 +194,9 @@ class AndroidWifiTool(context: Context) : AssistantTool {
         "Read Wi-Fi radio and active connection state, or open Android Wi-Fi settings. Android controls Wi-Fi toggles on modern versions.",
         ActionRisk.SAFE
     )
+
+    override fun requiresApproval(arguments: Map<String, String>) =
+        arguments["action"]?.equals("open", true) == true
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         return try {
