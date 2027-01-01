@@ -102,13 +102,27 @@ class AndroidScreenVisionTool(private val provider: AiProviderClient) : Assistan
         ActionRisk.REQUIRES_CONFIRMATION
     )
 
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
+        val file = VirusAccessibilityService.latestScreenshot() ?: return arguments
+        val fingerprint = try { ApprovalResourceFingerprint.sha256(file) } catch (_: Exception) { return arguments }
+        return arguments + mapOf(
+            "__virus_resource_path" to file.absolutePath,
+            "__virus_resource_name" to file.name,
+            "__virus_resource_sha256" to fingerprint,
+            "__virus_resource_size" to file.length().toString()
+        )
+    }
+
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Перед отправкой снимка экрана ИИ-провайдеру требуется отдельное подтверждение.")
-        if (arguments.keys != setOf("prompt") && arguments.isNotEmpty()) {
-            return ToolExecutionResult(false, "Допустим только необязательный параметр prompt.")
+        val path = arguments["__virus_resource_path"]
+            ?: return ToolExecutionResult(false, "Снимок экрана не был зафиксирован при подготовке подтверждения. Сделай новый снимок и повтори запрос.")
+        val fingerprint = arguments["__virus_resource_sha256"]
+            ?: return ToolExecutionResult(false, "Контрольная сумма снимка не зафиксирована. Сделай новый снимок и повтори запрос.")
+        if (!VirusAccessibilityService.matchesCurrentScreenshot(path, fingerprint)) {
+            return ToolExecutionResult(false, "Снимок экрана изменился или был заменён после подтверждения. Ничего не отправлено; сделай новый снимок и повтори запрос.")
         }
-        val file = VirusAccessibilityService.latestScreenshot()
-            ?: return ToolExecutionResult(false, "Сначала сделай снимок экрана.")
+        val file = java.io.File(path)
         val prompt = arguments["prompt"]?.take(1000)
             ?: "Опиши видимые элементы экрана, состояние интерфейса и возможные следующие действия. Не нажимай элементы и не выполняй действия."
         val answer = provider.analyzeImage(
