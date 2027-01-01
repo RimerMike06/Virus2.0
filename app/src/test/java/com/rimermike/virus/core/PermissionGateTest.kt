@@ -84,4 +84,40 @@ class PermissionGateTest {
         assertTrue(registry.execute("screen.tap", args, approval).success)
         assertFalse(registry.execute("screen.tap", args, approval).success)
     }
+    @Test fun approvalBindingSnapshotsResourceIdentityAndRejectsChangedResource() {
+        var currentResource = "document-A"
+        val tool = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor(
+                "test.resource_upload", "Upload selected resource", ActionRisk.DESTRUCTIVE
+            )
+            override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
+                arguments + ("__virus_resource_id" to currentResource)
+            override fun execute(
+                arguments: Map<String, String>,
+                context: ToolExecutionContext
+            ): ToolExecutionResult {
+                val matches = arguments["__virus_resource_id"] == currentResource
+                return ToolExecutionResult(matches, if (matches) "uploaded exact resource" else "resource changed")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(tool) }
+        val original = registry.bindApprovalArguments(
+            "test.resource_upload", mapOf("destination" to "https://example.com")
+        )!!
+        val approval = registry.approve("test.resource_upload", original)
+        assertNotNull(approval)
+
+        currentResource = "document-B"
+        val rejected = registry.execute("test.resource_upload", original, approval)
+        assertFalse(rejected.success)
+        assertEquals("resource changed", rejected.message)
+    }
+
+    @Test fun resourceFingerprintUsesSha256() {
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            ApprovalResourceFingerprint.sha256("abc".toByteArray(Charsets.UTF_8))
+        )
+    }
+
 }
