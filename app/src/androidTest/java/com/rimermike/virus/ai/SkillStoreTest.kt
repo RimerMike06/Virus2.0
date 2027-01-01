@@ -27,6 +27,16 @@ class SkillStoreTest {
                 ),
                 registered
             )
+            val invalidSkill = AssistantSkill(
+                id = "audit_bad",
+                name = "Invalid",
+                description = "References an unregistered tool",
+                triggers = listOf("audit"),
+                instructions = "This skill must not gain access to unknown tools.",
+                allowedToolIds = setOf("android.not_registered")
+            )
+            assertTrue(runCatching { store.save(invalidSkill, registered) }.isFailure)
+
             store.save(
                 AssistantSkill(
                     id = "audit_two",
