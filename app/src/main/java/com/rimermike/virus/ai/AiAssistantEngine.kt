@@ -207,14 +207,20 @@ VIRUS покажет пользователю инструмент и парам
                 StepExecutionResult(
                     false,
                     outcome.answer,
-                    retryable = outcome.executedTools == 0 && outcome.failedTools == 0
+                    retryable = outcome.executedTools == 0 && outcome.failedTools == 0,
+                    outcomeUnknown = outcome.executedTools > 0
                 )
             outcome.executedTools > 0 && outcome.failedTools == 0 && outcome.blockedTools == 0 ->
                 StepExecutionResult(true, outcome.answer)
             outcome.blockedTools > 0 ->
                 StepExecutionResult(false, "Шаг требует действия вне разрешённого автоматического режима. Нужен отдельный пользовательский сценарий подтверждения. ${outcome.answer}")
             outcome.failedTools > 0 ->
-                StepExecutionResult(false, "Инструмент не смог выполнить шаг. ${outcome.answer}", retryable = false)
+                StepExecutionResult(
+                    false,
+                    "Инструмент не смог выполнить шаг. ${outcome.answer}",
+                    retryable = false,
+                    outcomeUnknown = outcome.executedTools > 0
+                )
             else ->
                 StepExecutionResult(false, "Не удалось подтвердить выполнение шага: модель не вызвала подходящий инструмент. ${outcome.answer}")
         }
