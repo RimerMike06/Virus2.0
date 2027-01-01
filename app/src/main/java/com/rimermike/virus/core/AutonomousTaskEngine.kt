@@ -141,17 +141,19 @@ class AutonomousTaskEngine(
             )
         }
 
-        task = task.withStep(
+        // Persist the approved step as a checkpoint first. The caller schedules
+        // the next worker so process death cannot strand an in-memory continuation.
+        return task.withStep(
             index,
             step.copy(status = AutonomousStepStatus.SUCCEEDED, lastResult = observed.message)
         ).copy(
             currentStep = index + 1,
-            status = AutonomousTaskStatus.RUNNING,
+            status = if (index + 1 >= task.steps.size) AutonomousTaskStatus.COMPLETED else AutonomousTaskStatus.QUEUED,
             updatedAtMillis = clock(),
-            finalReport = null
-        )
-        store.save(task)
-        return run(taskId)
+            finalReport = if (index + 1 >= task.steps.size)
+                "Все запланированные шаги завершены. Критерий успеха для отдельной итоговой проверки: ${task.successCriteria}"
+            else null
+        ).also(store::save)
     }
 
     fun cancel(taskId: String): AutonomousTask {
