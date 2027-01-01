@@ -1,6 +1,12 @@
 package com.rimermike.virus
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -32,10 +38,19 @@ class AutonomousTaskWorker(
                 KEY_TASK_STATUS to task.status.name
             )
             when (task.status) {
-                AutonomousTaskStatus.COMPLETED,
-                AutonomousTaskStatus.WAITING_FOR_APPROVAL -> Result.success(output)
+                AutonomousTaskStatus.COMPLETED -> {
+                    cancelApprovalNotification(applicationContext, task.id)
+                    Result.success(output)
+                }
+                AutonomousTaskStatus.WAITING_FOR_APPROVAL -> {
+                    notifyApprovalRequired(applicationContext, task)
+                    Result.success(output)
+                }
                 AutonomousTaskStatus.FAILED,
-                AutonomousTaskStatus.CANCELLED -> Result.failure(output)
+                AutonomousTaskStatus.CANCELLED -> {
+                    cancelApprovalNotification(applicationContext, task.id)
+                    Result.failure(output)
+                }
                 AutonomousTaskStatus.QUEUED,
                 AutonomousTaskStatus.RUNNING -> Result.retry()
             }
@@ -49,6 +64,56 @@ class AutonomousTaskWorker(
         const val KEY_TASK_ID = "task_id"
         const val KEY_TASK_STATUS = "task_status"
         private const val MAX_WORK_RETRIES = 3
+        private const val APPROVAL_CHANNEL_ID = "virus_task_approvals"
+
+        fun notifyApprovalRequired(context: Context, task: com.rimermike.virus.core.AutonomousTask) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        APPROVAL_CHANNEL_ID,
+                        "VIRUS — подтверждения задач",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    ).apply { description = "Уведомления о действиях автономных задач, ожидающих подтверждения." }
+                )
+            }
+            val openIntent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(KEY_TASK_ID, task.id)
+            val pending = PendingIntent.getActivity(
+                context,
+                notificationId(task.id),
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = if (Build.VERSION.SDK_INT >= 26) {
+                Notification.Builder(context, APPROVAL_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                    .setContentTitle("VIRUS ожидает подтверждения")
+                    .setContentText(task.goal.take(120))
+                    .setStyle(Notification.BigTextStyle().bigText(task.goal + "\nНажми, чтобы проверить действие и его параметры."))
+                    .setContentIntent(pending)
+                    .setAutoCancel(true)
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                    .setContentTitle("VIRUS ожидает подтверждения")
+                    .setContentText(task.goal.take(120))
+                    .setContentIntent(pending)
+                    .setAutoCancel(true)
+                    .build()
+            }
+            manager.notify(notificationId(task.id), notification)
+        }
+
+        fun cancelApprovalNotification(context: Context, taskId: String) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(notificationId(taskId))
+        }
+
+        private fun notificationId(taskId: String): Int = taskId.hashCode() and 0x7fffffff
 
         fun enqueue(context: Context, taskId: String) {
             require(taskId.isNotBlank()) { "ID задачи не может быть пустым." }
