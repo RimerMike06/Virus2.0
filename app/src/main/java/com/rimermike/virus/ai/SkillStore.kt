@@ -68,13 +68,31 @@ class SkillStore(context: Context) {
         persist(current)
     }
 
-    fun renderForPrompt(userText: String, registeredToolIds: Set<String>): String {
+    private fun activeSkills(userText: String, registeredToolIds: Set<String>): List<AssistantSkill> {
         val normalized = userText.lowercase()
-        val relevant = all().filter { skill ->
+        return all().filter { skill ->
             skill.enabled &&
                 (skill.triggers.isEmpty() || skill.triggers.any { trigger -> normalized.contains(trigger) }) &&
                 skill.allowedToolIds.all { it in registeredToolIds }
         }.take(MAX_ACTIVE_SKILLS)
+    }
+
+    /**
+     * If active skills declare tool allowlists, intersect them. A skill can
+     * narrow tool access but can never add tools or bypass registry approvals.
+     */
+    fun allowedToolIdsFor(userText: String, registeredToolIds: Set<String>): Set<String>? {
+        val restrictions = activeSkills(userText, registeredToolIds)
+            .map { it.allowedToolIds }
+            .filter { it.isNotEmpty() }
+        if (restrictions.isEmpty()) return null
+        return restrictions.drop(1).fold(restrictions.first()) { allowed, next ->
+            allowed.intersect(next)
+        }.intersect(registeredToolIds)
+    }
+
+    fun renderForPrompt(userText: String, registeredToolIds: Set<String>): String {
+        val relevant = activeSkills(userText, registeredToolIds)
         if (relevant.isEmpty()) return ""
         return buildString {
             appendLine("АКТИВНЫЕ НАВЫКИ VIRUS")
@@ -83,7 +101,7 @@ class SkillStore(context: Context) {
                 appendLine()
                 appendLine("Навык: ${skill.name} (${skill.id})")
                 appendLine("Назначение: ${skill.description}")
-                if (skill.allowedToolIds.isNotEmpty()) appendLine("Допустимые по замыслу навыка инструменты: ${skill.allowedToolIds.sorted().joinToString()}. Фактический вызов всё равно проходит общую политику безопасности.")
+                if (skill.allowedToolIds.isNotEmpty()) appendLine("Ограничение инструментов: ${skill.allowedToolIds.sorted().joinToString()}. VIRUS дополнительно применяет пересечение ограничений активных навыков и общую политику подтверждений.")
                 appendLine(skill.instructions)
             }
         }.take(MAX_PROMPT_CHARS)
