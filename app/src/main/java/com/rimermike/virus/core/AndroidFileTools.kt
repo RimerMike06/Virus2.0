@@ -88,6 +88,7 @@ object AndroidFileToolPack {
         registry.register(AndroidSelectedFileTool(context))
         registry.register(AndroidCreateTextFileTool(context))
         registry.register(AndroidDeleteSelectedFileTool(context))
+        AndroidClipboardShareToolPack.registerInto(registry, context)
     }
 }
 
