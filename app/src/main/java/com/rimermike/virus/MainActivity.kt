@@ -27,6 +27,7 @@ import com.rimermike.virus.core.AndroidManagementToolPack
 import com.rimermike.virus.core.AndroidFileToolPack
 import com.rimermike.virus.core.AndroidSelectedFileTool
 import com.rimermike.virus.core.AndroidNetworkToolPack
+import com.rimermike.virus.core.AndroidDeviceControlToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import java.util.concurrent.Executors
 
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
         register(AndroidDiagnosticsTool(applicationContext))
         AndroidToolPack.registerInto(this, applicationContext)
         AndroidManagementToolPack.registerInto(this, applicationContext)
+        AndroidDeviceControlToolPack.registerInto(this, applicationContext)
         AndroidFileToolPack.registerInto(this, applicationContext)
         AndroidNetworkToolPack.registerInto(this, applicationContext)
         register(TerminalAssistantTool(filesDir))
