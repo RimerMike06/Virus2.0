@@ -53,6 +53,17 @@ class AndroidAppInfoTool(context: Context) : AssistantTool {
 
 class AndroidAppDetailsTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
+        val target = arguments["app"]?.trim().orEmpty()
+        val packageName = resolvePackage(target)
+            ?: error("Не найдено доступное приложение для подтверждения: $target")
+        return arguments + mapOf(
+            "__virus_package_name" to packageName,
+            "__virus_resource_name" to "$target ($packageName)",
+            "__virus_resource_source" to "установленное приложение Android"
+        )
+    }
+
     override val descriptor = AssistantToolDescriptor(
         "android.app_details",
         "Open Android's system app-details screen where the user can inspect permissions, storage and notifications.",
@@ -60,8 +71,14 @@ class AndroidAppDetailsTool(context: Context) : AssistantTool {
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        val packageName = resolvePackage(arguments["app"]?.trim().orEmpty())
-            ?: return ToolExecutionResult(false, "Не найдено доступное приложение. Укажи его название или package name.")
+        val target = arguments["app"]?.trim().orEmpty()
+        val expectedPackage = arguments["__virus_package_name"]
+            ?: return ToolExecutionResult(false, "Пакет приложения не был зафиксирован при подтверждении.")
+        val packageName = resolvePackage(target)
+            ?: return ToolExecutionResult(false, "Приложение больше недоступно.")
+        if (packageName != expectedPackage) {
+            return ToolExecutionResult(false, "Соответствие названия приложения изменилось после подтверждения. Ничего не открыто; повтори запрос.")
+        }
         return try {
             app.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -84,6 +101,29 @@ class AndroidAppDetailsTool(context: Context) : AssistantTool {
 
 class AndroidAppUninstallTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
+
+    private fun resolvePackage(target: String): String? {
+        if (target.isBlank()) return null
+        val pm = app.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(launcher, 0).firstOrNull {
+            it.activityInfo.packageName.equals(target, true) ||
+                it.loadLabel(pm).toString().equals(target, true)
+        }?.activityInfo?.packageName
+    }
+
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
+        val target = arguments["app"]?.trim().orEmpty()
+        val packageName = resolvePackage(target)
+            ?: error("Не найдено приложение для удаления: $target")
+        require(packageName != app.packageName) { "VIRUS не может инициировать удаление самого себя." }
+        return arguments + mapOf(
+            "__virus_package_name" to packageName,
+            "__virus_resource_name" to "$target ($packageName)",
+            "__virus_resource_source" to "установленное приложение Android"
+        )
+    }
+
     override val descriptor = AssistantToolDescriptor(
         "android.app_uninstall",
         "Request uninstall of an installed launcher app. Android always displays its own confirmation; this tool cannot silently remove apps.",
@@ -93,14 +133,14 @@ class AndroidAppUninstallTool(context: Context) : AssistantTool {
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         val target = arguments["app"]?.trim().orEmpty()
         if (target.isBlank()) return ToolExecutionResult(false, "Укажи приложение для удаления.")
+        val expectedPackage = arguments["__virus_package_name"]
+            ?: return ToolExecutionResult(false, "Пакет приложения не был зафиксирован при подтверждении.")
+        val packageName = resolvePackage(target)
+            ?: return ToolExecutionResult(false, "Приложение больше недоступно: $target")
+        if (packageName != expectedPackage) {
+            return ToolExecutionResult(false, "Соответствие названия приложения изменилось после подтверждения. Ничего не удалено; повтори запрос.")
+        }
         return try {
-            val pm = app.packageManager
-            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val match = pm.queryIntentActivities(launcher, 0).firstOrNull {
-                it.activityInfo.packageName.equals(target, true) ||
-                    it.loadLabel(pm).toString().equals(target, true)
-            } ?: return ToolExecutionResult(false, "Не найдено доступное приложение: $target")
-            val packageName = match.activityInfo.packageName
             if (packageName == app.packageName) {
                 return ToolExecutionResult(false, "VIRUS не может инициировать удаление самого себя.")
             }
