@@ -20,21 +20,20 @@ data class ErrorAnalysisEntry(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
-/**
- * Stores observed failure evidence separately from inferred causes.
- * Entries are diagnostic history only; they never become instructions automatically.
- */
 data class ErrorAnalysisSummary(
     val totalEntries: Int,
     val hypotheses: Map<String, ErrorCauseHypothesis>,
     val recurringPatterns: List<ErrorPattern>
 )
 
+/** Stores observed failure evidence separately from inferred causes. */
 class ErrorAnalysisStore(
     context: Context,
     private val maxEntries: Int = 200,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
+    init { require(maxEntries > 0) { "maxEntries must be positive." } }
+
     private val prefs = context.applicationContext.getSharedPreferences("virus_error_analysis", Context.MODE_PRIVATE)
     private val encryption = ApiCredentialStore(context.applicationContext)
 
@@ -48,6 +47,9 @@ class ErrorAnalysisStore(
         causeVerified: Boolean = false
     ): ErrorAnalysisEntry {
         require(taskId.isNotBlank())
+        require(!causeVerified || !cause.isNullOrBlank()) {
+            "A verified cause must include a non-blank explanation."
+        }
         val entry = ErrorAnalysisEntry(
             taskId = taskId,
             stage = stage,
@@ -57,7 +59,8 @@ class ErrorAnalysisStore(
             causeVerified = causeVerified,
             createdAtMillis = clock()
         )
-        val updated = (all().filterNot { it.taskId == taskId && it.stage == stage && it.kind == kind } + entry).takeLast(maxEntries)
+        val updated = (all().filterNot { it.taskId == taskId && it.stage == stage && it.kind == kind } + entry)
+            .takeLast(maxEntries)
         persist(updated)
         return entry
     }
@@ -90,13 +93,12 @@ class ErrorAnalysisStore(
         } catch (_: Exception) { emptyList() }
     }
 
-    /** Returns hypotheses and recurring patterns without promoting them to verified causes. */
     @Synchronized
     fun diagnosticSummary(): ErrorAnalysisSummary {
         val entries = all()
         return ErrorAnalysisSummary(
             totalEntries = entries.size,
-            hypotheses = entries.takeLast(50).map { it.id to ErrorAnalysisAnalyzer.classify(it) }.toMap(),
+            hypotheses = entries.takeLast(50).associate { it.id to ErrorAnalysisAnalyzer.classify(it) },
             recurringPatterns = ErrorAnalysisAnalyzer.recurringPatterns(entries)
         )
     }
