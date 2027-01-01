@@ -72,6 +72,25 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         val launchTarget = extractTarget(normalized, lower, listOf("открой приложение ", "запусти приложение ", "открой программу ", "запусти программу "))
         if (launchTarget != null) requested["android.app_launch"] = mapOf("app" to launchTarget)
 
+        if (listOf("проверь уведомления virus", "статус уведомлений virus", "уведомления включены", "разрешены ли уведомления").any(lower::contains)) {
+            requested["android.notifications"] = mapOf("action" to "get")
+        }
+        if (listOf("открой настройки уведомлений", "настройки уведомлений virus").any(lower::contains)) {
+            requested["android.notifications"] = mapOf("action" to "open")
+        }
+        when {
+            listOf("выключи не беспокоить", "отключи не беспокоить", "выключи режим не беспокоить").any(lower::contains) ->
+                requested["android.dnd"] = mapOf("mode" to "off")
+            listOf("полная тишина", "заблокируй все уведомления").any(lower::contains) ->
+                requested["android.dnd"] = mapOf("mode" to "none")
+            listOf("только будильники", "режим только будильники").any(lower::contains) ->
+                requested["android.dnd"] = mapOf("mode" to "alarms")
+            listOf("приоритетные уведомления", "режим приоритетных уведомлений").any(lower::contains) ->
+                requested["android.dnd"] = mapOf("mode" to "priority")
+            lower.contains("режим не беспокоить") || lower.contains("проверь не беспокоить") ->
+                requested["android.dnd"] = mapOf("mode" to "get")
+        }
+
         val settingsTarget = extractTarget(normalized, lower, listOf("открой настройки ", "перейди в настройки ", "открой раздел настроек "))
         if (settingsTarget != null) requested["android.settings"] = mapOf("section" to settingsTarget)
 
