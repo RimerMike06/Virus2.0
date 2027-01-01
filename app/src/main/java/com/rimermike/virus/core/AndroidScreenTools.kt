@@ -131,6 +131,7 @@ object AndroidScreenToolPack {
         registry.register(AndroidScreenTreeTool())
         registry.register(AndroidScreenScreenshotTool())
         registry.register(AndroidScreenTapTool())
-        registry.register(AndroidScreenSwipeTool(context.applicationContext))\n        registry.register(AndroidScreenVisionTool(provider))
+        registry.register(AndroidScreenSwipeTool(context.applicationContext))
+        registry.register(AndroidScreenVisionTool(provider))
     }
 }
