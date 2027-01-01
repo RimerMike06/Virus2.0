@@ -75,6 +75,57 @@ class AutonomousTaskEngineTest {
     }
 
     @Test
+    fun interruptedRunningStepIsMarkedUnknownAndNeverReplayed() {
+        val store = InMemoryStore()
+        val creator = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            StepExecutionResult(true, "Не должен запускаться")
+        })
+        val queued = creator.create("Восстановить после сбоя", "Проверить вручную", listOf("Изменить состояние"))
+        store.save(
+            queued.copy(
+                status = AutonomousTaskStatus.RUNNING,
+                steps = listOf(queued.steps.single().copy(
+                    status = AutonomousStepStatus.RUNNING,
+                    attempts = 1
+                ))
+            )
+        )
+
+        var executionsAfterRestart = 0
+        val recreated = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            executionsAfterRestart++
+            StepExecutionResult(true, "Повторно выполнено")
+        })
+        val recovered = recreated.resume(queued.id)
+
+        assertEquals(AutonomousTaskStatus.FAILED, recovered.status)
+        assertEquals(AutonomousStepStatus.FAILED, recovered.steps.single().status)
+        assertTrue(recovered.steps.single().outcomeUnknown)
+        assertFalse(recreated.canReplan(queued.id))
+        assertEquals(0, executionsAfterRestart)
+    }
+
+    @Test
+    fun runningTaskWithPendingStepCanResumeBeforeExecutorStarted() {
+        val store = InMemoryStore()
+        val creator = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            StepExecutionResult(true, "Не должен запускаться")
+        })
+        val queued = creator.create("Продолжить до запуска шага", "Шаг выполнен", listOf("Проверка"))
+        store.save(queued.copy(status = AutonomousTaskStatus.RUNNING))
+
+        var executionsAfterRestart = 0
+        val recreated = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            executionsAfterRestart++
+            StepExecutionResult(true, "Шаг выполнен")
+        })
+        val recovered = recreated.resume(queued.id)
+
+        assertEquals(AutonomousTaskStatus.COMPLETED, recovered.status)
+        assertEquals(1, executionsAfterRestart)
+    }
+
+    @Test
     fun replanPreservesCompletedStepsAndIsBounded() {
         val store = InMemoryStore()
         val engine = AutonomousTaskEngine(
