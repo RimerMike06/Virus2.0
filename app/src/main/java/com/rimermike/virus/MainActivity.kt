@@ -126,13 +126,15 @@ class MainActivity : Activity() {
                     isEnabled = false
                     text = "Составляю план…"
                     aiExecutor.execute {
+                        var planFailure: String? = null
                         val planned = try {
                             taskPlanner.createPlan(task)
-                        } catch (_: Exception) {
+                        } catch (error: Exception) {
+                            planFailure = error.message ?: error.javaClass.simpleName
                             null
                         }
                         val result = if (planned == null) {
-                            "Не удалось составить план. Проверь подключение и настройки ИИ-провайдера."
+                            "Не удалось составить план. Причина: ${planFailure ?: "неизвестная ошибка"}"
                         } else {
                             buildString {
                                 append(planned.title)
