@@ -16,9 +16,6 @@ class AndroidNotificationTool(context: Context) : AssistantTool {
     )
 
     override fun requiresApproval(arguments: Map<String, String>) =
-        !arguments["mode"].isNullOrBlank() && !arguments["mode"].equals("get", true) && !arguments["mode"].equals("status", true)
-
-    override fun requiresApproval(arguments: Map<String, String>) =
         arguments["action"]?.equals("open", true) == true
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -54,6 +51,11 @@ class AndroidDoNotDisturbTool(context: Context) : AssistantTool {
         "Read or set Android Do Not Disturb interruption filter. Setting it requires user-granted notification policy access.",
         ActionRisk.SAFE
     )
+
+    override fun requiresApproval(arguments: Map<String, String>) =
+        !arguments["mode"].isNullOrBlank() &&
+            !arguments["mode"].equals("get", true) &&
+            !arguments["mode"].equals("status", true)
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         return try {
