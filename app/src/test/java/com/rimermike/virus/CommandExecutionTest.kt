@@ -10,6 +10,11 @@ class CommandExecutionTest {
     @Test fun validatorAllowsOnlyKnownCommandsAndBoundedArguments() {
         assertTrue(CommandValidator.validate("echo hello VIRUS").isSuccess)
         assertTrue(CommandValidator.validate("cat \"notes.txt\"").isSuccess)
+        assertTrue(CommandValidator.validate("stat notes.txt").isSuccess)
+        assertTrue(CommandValidator.validate("head notes.txt").isSuccess)
+        assertTrue(CommandValidator.validate("grep \"virus text\" notes.txt").isSuccess)
+        assertTrue(CommandValidator.validate("find docs").isSuccess)
+        assertFalse(CommandValidator.validate("grep only-one-argument").isSuccess)
         assertFalse(CommandValidator.validate("rm -rf files").isSuccess)
         assertFalse(CommandValidator.validate("ls a b").isSuccess)
         assertFalse(CommandValidator.validate("echo hi; id").isSuccess)
