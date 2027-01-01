@@ -1,5 +1,6 @@
 package com.rimermike.virus.ai
 
+import org.json.JSONException
 import org.json.JSONObject
 
 data class TaskPlan(val title: String, val steps: List<String>, val cautions: List<String> = emptyList())
@@ -8,18 +9,81 @@ object TaskPlanParser {
     fun parse(raw: String): TaskPlan {
         val text = raw.trim()
         require(text.isNotBlank()) { "Модель вернула пустой план." }
-        val start = text.indexOf('{')
-        val end = text.lastIndexOf('}')
-        require(start >= 0 && end > start) { "Не удалось разобрать структурированный план." }
-        val json = JSONObject(text.substring(start, end + 1))
-        val title = json.optString("title").trim()
-        val array = json.optJSONArray("steps") ?: throw IllegalArgumentException("В плане отсутствует список шагов.")
-        val steps = (0 until array.length()).map { array.optString(it).trim() }.filter { it.isNotBlank() }
+
+        val json = extractJsonObject(text)
+            ?: throw IllegalArgumentException("Модель не вернула JSON-объект плана. Получен обычный текст или неподдерживаемый формат.")
+
+        val parsed = try {
+            JSONObject(json)
+        } catch (_: JSONException) {
+            throw IllegalArgumentException("Модель вернула повреждённый JSON. План не принят.")
+        }
+
+        val title = parsed.optString("title").trim()
         require(title.isNotBlank()) { "В плане отсутствует название." }
-        require(steps.isNotEmpty() && steps.size <= 8) { "План должен содержать от 1 до 8 шагов." }
-        val cautionArray = json.optJSONArray("cautions")
-        val cautions = if (cautionArray == null) emptyList() else (0 until cautionArray.length()).map { cautionArray.optString(it).trim() }.filter { it.isNotBlank() }
+
+        val array = parsed.optJSONArray("steps")
+            ?: throw IllegalArgumentException("В плане отсутствует массив steps.")
+        val steps = (0 until array.length()).mapNotNull { index ->
+            when (val item = array.opt(index)) {
+                is String -> item.trim().takeIf { it.isNotBlank() }
+                is JSONObject -> sequenceOf("instruction", "description", "title", "step")
+                    .map { key -> item.optString(key).trim() }
+                    .firstOrNull { it.isNotBlank() }
+                else -> null
+            }
+        }
+        require(steps.isNotEmpty() && steps.size <= 8) {
+            "План должен содержать от 1 до 8 непустых шагов."
+        }
+
+        val cautions = readTextArray(parsed.optJSONArray("cautions"))
         return TaskPlan(title, steps, cautions)
+    }
+
+    private fun readTextArray(array: org.json.JSONArray?): List<String> =
+        if (array == null) emptyList()
+        else (0 until array.length()).mapNotNull { index ->
+            array.optString(index).trim().takeIf { it.isNotBlank() }
+        }
+
+    private fun extractJsonObject(text: String): String? {
+        // Prefer fenced JSON blocks, but also accept fences without a language label.
+        val fencePattern = Regex("(?s)```(?:json)?\\s*(\\{.*?\\})\\s*```", RegexOption.IGNORE_CASE)
+        fencePattern.find(text)?.groupValues?.getOrNull(1)?.let { return it.trim() }
+
+        // Find the first complete top-level object, respecting braces inside JSON strings.
+        var start = -1
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (index in text.indices) {
+            val char = text[index]
+            if (start < 0) {
+                if (char == '{') {
+                    start = index
+                    depth = 1
+                }
+                continue
+            }
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    char == '\\\\' -> escaped = true
+                    char == '"' -> inString = false
+                }
+                continue
+            }
+            when (char) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return text.substring(start, index + 1).trim()
+                }
+            }
+        }
+        return null
     }
 }
 
@@ -36,7 +100,10 @@ class TaskPlanner(private val provider: AiProviderClient) {
 Любое удаление или необратимое действие обозначь как требующее отдельного явного подтверждения пользователя.
 """.trimIndent()
         val response = provider.sendConversation(instructions, listOf(ChatMessage("user", normalized)))
-        if (response.startsWith("Сначала настрой ИИ-провайдера") || response.startsWith("Нет сохранённого API-ключа") || response.startsWith("Ошибка подключения:")) throw IllegalStateException(response)
+        if (response.startsWith("Сначала настрой ИИ-провайдера") ||
+            response.startsWith("Нет сохранённого API-ключа") ||
+            response.startsWith("Ошибка подключения:")
+        ) throw IllegalStateException(response)
         return TaskPlanParser.parse(response)
     }
 }
