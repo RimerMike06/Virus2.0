@@ -167,6 +167,37 @@ VIRUS покажет пользователю инструмент и парам
                 )
             }
 
+            // Preflight the whole batch: never execute harmless-looking calls
+            // from a batch that also contains a side-effecting operation.
+            val approvalCandidates = response.toolCalls.mapNotNull { call ->
+                if (call.id.isBlank() || !call.argumentsValid) return@mapNotNull null
+                val id = ToolKnowledgeCatalog.toolIdForFunction(call.functionName, registry.descriptors())
+                    ?: return@mapNotNull null
+                val args = call.arguments.toStringMap()
+                if (!registry.requiresApproval(id, args)) return@mapNotNull null
+                val descriptor = registry.descriptors().firstOrNull { it.id == id }
+                    ?: return@mapNotNull null
+                PendingToolProposal(id, descriptor.description, args)
+            }
+            if (approvalCandidates.isNotEmpty()) {
+                if (captureApprovalProposal && response.toolCalls.size == 1) {
+                    val proposal = approvalCandidates.first()
+                    return ToolConversationOutcome(
+                        answer = "Ожидается подтверждение операции " + proposal.toolId + ".",
+                        executedTools = executed,
+                        failedTools = failed,
+                        blockedTools = blocked + 1,
+                        pendingProposal = proposal
+                    )
+                }
+                return ToolConversationOutcome(
+                    answer = "Пакет вызовов содержит действие, требующее подтверждения. Ни один вызов из этого пакета не выполнен; попроси VIRUS выполнить действия по одному.",
+                    executedTools = executed,
+                    failedTools = failed,
+                    blockedTools = blocked + response.toolCalls.size
+                )
+            }
+
             val assistantCalls = JSONArray()
             response.toolCalls.forEach { call ->
                 assistantCalls.put(JSONObject()
