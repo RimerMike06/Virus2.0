@@ -312,6 +312,12 @@ class MainActivity : Activity() {
                         } else {
                             buildString {
                                 append(planned.title)
+                                if (planned.chosenStrategy.isNotBlank()) append("\n\nВыбранная стратегия: ").append(planned.chosenStrategy)
+                                if (planned.strategyRationale.isNotBlank()) append("\nПочему выбрана: ").append(planned.strategyRationale)
+                                if (planned.alternativesConsidered.isNotEmpty()) {
+                                    append("\nРассмотренные альтернативы:")
+                                    planned.alternativesConsidered.forEach { append("\n• ").append(it) }
+                                }
                                 append("\n\nКритерий успеха: ").append(planned.successCriteria)
                                 planned.steps.forEachIndexed { index, step -> append("\n\n").append(index + 1).append(". ").append(step) }
                                 if (planned.cautions.isNotEmpty()) {
