@@ -53,7 +53,7 @@ class ToolKnowledgeCatalogTest {
     fun mapsFunctionNamesBackToExactToolIdsIncludingUnderscores() {
         val ids = listOf("android.file_batch_delete", "terminal.read_only", "android.device_info")
         ids.forEach { id ->
-            assertEquals(id, ToolKnowledgeCatalog.toolIdForFunction(ToolKnowledgeCatalog.functionName(id)))
+            assertEquals(id, ToolKnowledgeCatalog.toolIdForFunction(ToolKnowledgeCatalog.functionName(id), ids.map { AssistantToolDescriptor(it, "test", ActionRisk.SAFE) }))
         }
     }
 
