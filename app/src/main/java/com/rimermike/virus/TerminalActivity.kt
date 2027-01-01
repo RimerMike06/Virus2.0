@@ -145,8 +145,16 @@ internal class TerminalCommandRunner(private val workingDirectory: File) {
                 "echo" -> rest.joinToString(" ")
                 "whoami" -> "uid=${android.os.Process.myUid()} appId=${workingDirectory.absolutePath}"
                 "clear" -> "Экран можно очистить кнопкой ниже."
-                "ls" -> runSystem(listOf("/system/bin/ls", "-la") + rest)
-                "cat" -> runSystem(listOf("/system/bin/cat", rest[0]))
+                "ls" -> {
+                    val path = rest.firstOrNull()?.let(::resolveSandboxPath)
+                    if (rest.isNotEmpty() && path == null) "Ошибка: путь выходит за пределы рабочей папки VIRUS."
+                    else runSystem(listOf("/system/bin/ls", "-la") + listOfNotNull(path?.absolutePath))
+                }
+                "cat" -> {
+                    val path = resolveSandboxPath(rest[0])
+                    if (path == null) "Ошибка: читать можно только файлы внутри рабочей папки VIRUS."
+                    else runSystem(listOf("/system/bin/cat", path.absolutePath))
+                }
                 "date" -> runSystem(listOf("/system/bin/date"))
                 "uname" -> runSystem(listOf("/system/bin/uname", "-a"))
                 "getprop" -> runSystem(listOf("/system/bin/getprop") + rest)
@@ -162,7 +170,13 @@ internal class TerminalCommandRunner(private val workingDirectory: File) {
 
     fun runScript(lines: List<String>): String =
         ScriptRunner(::run).run(lines)
-    
+
+    private fun resolveSandboxPath(raw: String): File? {
+        val root = workingDirectory.canonicalFile
+        val candidate = File(root, raw).canonicalFile
+        return candidate.takeIf { it.toPath().startsWith(root.toPath()) }
+    }
+
     private fun runSystem(arguments: List<String>): String =
         CommandResultParser.format(ProcessMonitor.run(arguments, workingDirectory))
 }
