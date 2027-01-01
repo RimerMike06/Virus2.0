@@ -69,6 +69,8 @@ class MainActivity : Activity() {
     private var speechOutput: TextToSpeech? = null
     private var speechOutputReady = false
     private var voiceInputTarget: EditText? = null
+    private var chatOutput: TextView? = null
+    private var voiceApprovalDialogVisible = false
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val providerClient by lazy { AiProviderClient(credentials) }
@@ -100,6 +102,7 @@ class MainActivity : Activity() {
             minLines = 2
         }
         val answer = label("История диалога появится здесь.", 14, secondaryText, false)
+        chatOutput = answer
         answer.text = assistant.history().joinToString("\n\n") { (if (it.role == "user") "Ты" else "VIRUS") + ":\n" + it.content }
         val sendButton = Button(this).apply {
             text = "Отправить ИИ"
@@ -838,6 +841,7 @@ class MainActivity : Activity() {
             addView(content)
         }
         setContentView(scroll)
+        showPendingVoiceApprovalIfAny()
         refreshProviderStatus()
     }
 
@@ -1161,7 +1165,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showChatToolApproval(proposal: PendingToolApproval, output: TextView) {
+    private fun showChatToolApproval(
+        proposal: PendingToolApproval,
+        output: TextView,
+        fromVoice: Boolean = false
+    ) {
         val descriptor = toolRegistry.descriptors().firstOrNull { it.id == proposal.toolId }
         if (descriptor == null || !toolRegistry.requiresApproval(proposal.toolId, proposal.arguments)) {
             output.append("\n\nVIRUS: Инструмент больше недоступен или параметры изменились. Ничего не выполнено.")
@@ -1180,6 +1188,7 @@ class MainActivity : Activity() {
             .setTitle("Подтверждение действия VIRUS")
             .setMessage(summary)
             .setPositiveButton("Выполнить") { _, _ ->
+                if (fromVoice) (application as VirusApplication).clearPendingVoiceApproval()
                 aiExecutor.execute {
                     val result = try {
                         val approval = toolRegistry.approve(proposal.toolId, proposal.arguments)
@@ -1199,11 +1208,33 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton("Отклонить") { _, _ ->
+                if (fromVoice) (application as VirusApplication).clearPendingVoiceApproval()
                 assistant.recordApprovedToolResult(proposal.toolId, "Пользователь отклонил действие.", false)
                 output.append("\n\nVIRUS: Действие отклонено. Ничего не выполнено.")
             }
             .setNeutralButton("Позже", null)
+            .create()
+            .also { dialog ->
+                if (fromVoice) {
+                    voiceApprovalDialogVisible = true
+                    dialog.setOnDismissListener { voiceApprovalDialogVisible = false }
+                }
+            }
             .show()
+    }
+
+    private fun showPendingVoiceApprovalIfAny() {
+        if (voiceApprovalDialogVisible) return
+        val output = chatOutput ?: return
+        val proposal = (application as VirusApplication).pendingVoiceApproval() ?: return
+        output.append("\n\nVIRUS: Получена голосовая команда. Проверь действие и его параметры.")
+        showChatToolApproval(proposal, output, fromVoice = true)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent != null) setIntent(intent)
+        showPendingVoiceApprovalIfAny()
     }
 
     private fun showAutonomousTaskDetails(taskId: String) {
