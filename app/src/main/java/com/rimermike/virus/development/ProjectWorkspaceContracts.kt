@@ -136,9 +136,11 @@ interface ProjectWorkspaceProvider {
     ): ProjectTextDocument
 
     /**
-     * Creates a new file when expectedRevision is null. Otherwise replaces the
-     * existing file only when its current revision exactly matches expectedRevision.
-     * A mismatch must fail without changing the file.
+     * Creates a new file when expectedRevision is null. Otherwise checks that the
+     * current revision matches expectedRevision before writing. Some providers,
+     * including Android SAF providers, cannot guarantee an atomic compare-and-swap;
+     * implementations must document that limitation and callers must treat failures
+     * after opening a write stream as an unknown outcome, never as safe to replay.
      */
     fun writeText(
         workspace: ProjectWorkspace,
