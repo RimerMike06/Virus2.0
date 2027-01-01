@@ -64,6 +64,12 @@ private class AndroidSafWorkspace(context: Context) {
     fun copy(sourcePath: String, destinationFolderPath: String, newName: String?): Uri {
         val source = find(sourcePath)
         val destination = find(destinationFolderPath)
+        val sourcePathNormalized = sourcePath.trim().trim('/')
+        val destinationPathNormalized = destinationFolderPath.trim().trim('/')
+        require(destinationPathNormalized != sourcePathNormalized &&
+            !destinationPathNormalized.startsWith(sourcePathNormalized + "/")) {
+            "Нельзя копировать папку внутрь самой себя."
+        }
         require(isDirectory(destination)) { "Папка назначения не найдена." }
         val copied = DocumentsContract.copyDocument(app.contentResolver, source, destination)
             ?: throw IllegalStateException("Источник не поддерживает копирование.")
@@ -78,9 +84,12 @@ private class AndroidSafWorkspace(context: Context) {
         val source = find(sourcePath)
         val destination = find(destinationFolderPath)
         require(isDirectory(destination)) { "Папка назначения не найдена." }
-        val sourceId = DocumentsContract.getDocumentId(source)
-        val destinationId = DocumentsContract.getDocumentId(destination)
-        require(destinationId != sourceId && !destinationId.startsWith(sourceId + "/")) { "Нельзя переместить папку внутрь самой себя." }
+        val sourcePathNormalized = sourcePath.trim().trim('/')
+        val destinationPathNormalized = destinationFolderPath.trim().trim('/')
+        require(destinationPathNormalized != sourcePathNormalized &&
+            !destinationPathNormalized.startsWith(sourcePathNormalized + "/")) {
+            "Нельзя переместить папку внутрь самой себя."
+        }
         return DocumentsContract.moveDocument(app.contentResolver, source, parentOf(source), destination)
             ?: throw IllegalStateException("Источник не поддерживает перемещение.")
     }
@@ -111,7 +120,10 @@ private class AndroidSafWorkspace(context: Context) {
     }
     fun deleteMany(paths: List<String>): Int {
         require(paths.isNotEmpty() && paths.size <= 50) { "Можно удалить от 1 до 50 объектов за операцию." }
-        val targets = paths.map { find(it) }
+        require(paths.map { it.trim().lowercase(Locale.ROOT) }.distinct().size == paths.size) {
+            "Список содержит повторяющиеся пути."
+        }
+        val targets = paths.sortedByDescending { it.count { ch -> ch == '/' } }.map { find(it) }
         require(targets.distinct().size == targets.size) { "Список содержит повторяющиеся объекты." }
         var deleted = 0
         for (uri in targets) {
