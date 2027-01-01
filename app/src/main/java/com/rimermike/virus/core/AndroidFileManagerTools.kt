@@ -170,72 +170,93 @@ class AndroidFileListTool(context: Context) : AssistantTool {
         val entries = workspace.list(path)
         val heading = "Содержимое «" + (if (path.isBlank()) workspace.rootName() else path) + "» (" + entries.size + "):\n"
         ToolExecutionResult(true, heading + if (entries.isEmpty()) "Папка пуста." else entries.take(200).joinToString("\n") + if (entries.size > 200) "\n…показаны первые 200 объектов." else "")
-    } catch (e: Exception) { ToolExecutionResult(false, "Не удалось показать папку: " + (e.message ?: e.javaClass.simpleName)) }
+    } catch (e: Exception) {
+        ToolExecutionResult(false, "Не удалось показать папку: " + (e.message ?: e.javaClass.simpleName))
     }
 }
+
 class AndroidFolderCreateTool(context: Context) : AssistantTool {
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.folder_create", "Create a folder in the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        return try {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Создание папки требует подтверждения.")
-        val uri = workspace.createFolder(arguments["parent"].orEmpty(), arguments["name"].orEmpty())
-        ToolExecutionResult(true, "Папка создана: " + workspace.name(uri) + ".")
-    } catch (e: Exception) { ToolExecutionResult(false, "Не удалось создать папку: " + (e.message ?: e.javaClass.simpleName)) }
+        return try {
+            val uri = workspace.createFolder(arguments["parent"].orEmpty(), arguments["name"].orEmpty())
+            ToolExecutionResult(true, "Папка создана: " + workspace.name(uri) + ".")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Не удалось создать папку: " + (e.message ?: e.javaClass.simpleName))
+        }
     }
 }
+
 class AndroidFileRenameTool(context: Context) : AssistantTool {
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_rename", "Rename one object inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        return try {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Переименование требует подтверждения.")
-        val uri = workspace.rename(arguments["path"].orEmpty(), arguments["name"].orEmpty())
-        ToolExecutionResult(true, "Объект переименован: " + workspace.name(uri) + ".")
-    } catch (e: Exception) { ToolExecutionResult(false, "Не удалось переименовать объект: " + (e.message ?: e.javaClass.simpleName)) }
+        return try {
+            val uri = workspace.rename(arguments["path"].orEmpty(), arguments["name"].orEmpty())
+            ToolExecutionResult(true, "Объект переименован: " + workspace.name(uri) + ".")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Не удалось переименовать объект: " + (e.message ?: e.javaClass.simpleName))
+        }
     }
 }
+
 class AndroidFileCopyTool(context: Context) : AssistantTool {
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_copy", "Copy one file or folder inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        return try {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Копирование требует подтверждения.")
-        val uri = workspace.copy(arguments["source"].orEmpty(), arguments["destination"].orEmpty(), arguments["name"])
-        ToolExecutionResult(true, "Копия создана: " + workspace.name(uri) + ".")
-    } catch (e: Exception) { ToolExecutionResult(false, "Не удалось скопировать объект: " + (e.message ?: e.javaClass.simpleName)) }
+        return try {
+            val uri = workspace.copy(arguments["source"].orEmpty(), arguments["destination"].orEmpty(), arguments["name"])
+            ToolExecutionResult(true, "Копия создана: " + workspace.name(uri) + ".")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Не удалось скопировать объект: " + (e.message ?: e.javaClass.simpleName))
+        }
     }
 }
+
 class AndroidFileMoveTool(context: Context) : AssistantTool {
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_move", "Move one file or folder inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        return try {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Перемещение требует подтверждения.")
-        val uri = workspace.move(arguments["source"].orEmpty(), arguments["destination"].orEmpty())
-        ToolExecutionResult(true, "Объект перемещён: " + workspace.name(uri) + ".")
-    } catch (e: Exception) { ToolExecutionResult(false, "Не удалось переместить объект: " + (e.message ?: e.javaClass.simpleName)) }
+        return try {
+            val uri = workspace.move(arguments["source"].orEmpty(), arguments["destination"].orEmpty())
+            ToolExecutionResult(true, "Объект перемещён: " + workspace.name(uri) + ".")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Не удалось переместить объект: " + (e.message ?: e.javaClass.simpleName))
+        }
     }
 }
+
 class AndroidFileSearchTool(context: Context) : AssistantTool {
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_search", "Search names recursively in the selected SAF workspace, with bounded traversal.", ActionRisk.SAFE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
         val matches = workspace.search(arguments["query"].orEmpty())
         ToolExecutionResult(true, if (matches.isEmpty()) "Совпадений не найдено." else "Найдено: " + matches.size + "\n" + matches.joinToString("\n"))
-    } catch (e: Exception) { ToolExecutionResult(false, "Ошибка поиска: " + (e.message ?: e.javaClass.simpleName)) }
+    } catch (e: Exception) {
+        ToolExecutionResult(false, "Ошибка поиска: " + (e.message ?: e.javaClass.simpleName))
+    }
 }
+
 class AndroidFileBatchDeleteTool(context: Context) : AssistantTool {
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_batch_delete", "Delete 1 to 50 exact relative paths from the selected SAF workspace. Requires explicit one-time approval.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        return try {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Пакетное удаление требует подтверждения.")
-        val paths = arguments["paths"].orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-        val count = workspace.deleteMany(paths)
-        ToolExecutionResult(true, "Удалено объектов: " + count + ".")
-    } catch (e: Exception) { ToolExecutionResult(false, "Пакетное удаление завершилось ошибкой: " + (e.message ?: e.javaClass.simpleName)) }
+        return try {
+            val paths = arguments["paths"].orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            val count = workspace.deleteMany(paths)
+            ToolExecutionResult(true, "Удалено объектов: " + count + ".")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Пакетное удаление завершилось ошибкой: " + (e.message ?: e.javaClass.simpleName))
+        }
+    }
 }
+
 object AndroidFileManagerToolPack {
     fun rememberTree(context: Context, uri: Uri, flags: Int) {
         AndroidSafWorkspace(context).remember(uri, flags)
