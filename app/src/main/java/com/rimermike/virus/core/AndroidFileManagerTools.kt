@@ -55,6 +55,24 @@ private class AndroidSafWorkspace(context: Context) {
     }
     fun rootName(): String = root()?.let { name(rootDocument(it)) } ?: "папка не выбрана"
 
+    private fun resourceIdentity(uri: Uri): String {
+        val columns = arrayOf(
+            OpenableColumns.DISPLAY_NAME,
+            OpenableColumns.SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
+        app.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                return columns.joinToString("|") { column ->
+                    val index = cursor.getColumnIndex(column)
+                    if (index < 0 || cursor.isNull(index)) "" else cursor.getString(index)
+                }
+            }
+        }
+        throw IllegalStateException("Не удалось прочитать метаданные объекта: $uri")
+    }
+
     private fun approvalTargetUris(arguments: Map<String, String>, operation: String, tree: Uri): List<Uri> =
         when (operation) {
             "folder_create" -> listOf(find(arguments["parent"].orEmpty(), tree))
@@ -84,6 +102,7 @@ private class AndroidSafWorkspace(context: Context) {
         return arguments + mapOf(
             "__virus_workspace_tree" to tree.toString(),
             "__virus_target_uris" to targets.joinToString("\n") { it.toString() },
+            "__virus_target_identities" to targets.joinToString("\n") { resourceIdentity(it) },
             "__virus_resource_name" to label,
             "__virus_resource_source" to name(rootDocument(tree))
         )
@@ -97,9 +116,14 @@ private class AndroidSafWorkspace(context: Context) {
         }
         val pinnedTree = Uri.parse(expectedTree)
         val expectedTargets = arguments["__virus_target_uris"]?.split('\n').orEmpty()
-        val currentTargets = approvalTargetUris(arguments, operation, pinnedTree).map { it.toString() }
-        require(expectedTargets.isNotEmpty() && currentTargets == expectedTargets) {
+        val currentTargets = approvalTargetUris(arguments, operation, pinnedTree)
+        require(expectedTargets.isNotEmpty() && currentTargets.map { it.toString() } == expectedTargets) {
             "Файловый объект или папка назначения изменились после подтверждения. Ничего не выполнено; повтори запрос."
+        }
+        val expectedIdentities = arguments["__virus_target_identities"]?.split('\n').orEmpty()
+        val currentIdentities = currentTargets.map { resourceIdentity(it) }
+        require(expectedIdentities.isNotEmpty() && currentIdentities == expectedIdentities) {
+            "Метаданные файла или папки изменились после подтверждения. Ничего не выполнено; повтори запрос."
         }
         return pinnedTree
     }
