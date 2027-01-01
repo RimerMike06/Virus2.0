@@ -87,7 +87,8 @@ class AndroidShareSelectedFileTool(context: Context) : AssistantTool {
     )
 
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
-        val raw = prefs.getString("uri", null) ?: return arguments
+        val raw = prefs.getString("uri", null)
+            ?: error("Сначала выбери документ для отправки. Подтверждать нечего.")
         val uri = Uri.parse(raw)
         val bytes = app.contentResolver.openInputStream(uri)?.use {
             ApprovalResourceFingerprint.readBounded(it)
