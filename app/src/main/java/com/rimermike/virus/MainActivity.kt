@@ -289,17 +289,13 @@ class MainActivity : Activity() {
                 .setTitle("Подтвердить чтение выбранного файла")
                 .setMessage("VIRUS прочитает содержимое выбранного файла. Продолжить?")
                 .setPositiveButton("Прочитать") { _, _ ->
+                    AndroidSelectedFileTool.rememberSelection(this, uri, data?.flags ?: 0)
                     aiExecutor.execute {
-                        val content = try {
-                            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(12000) }
-                                ?: "Не удалось открыть файл."
-                        } catch (error: Exception) {
-                            "Ошибка чтения: ${error.message ?: "неизвестная ошибка"}"
-                        }
+                        val result = toolRegistry.execute("android.file_read", emptyMap())
                         runOnUiThread {
                             AlertDialog.Builder(this)
-                                .setTitle("Результат чтения файла")
-                                .setMessage(content)
+                                .setTitle(if (result.success) "Результат чтения файла" else "Ошибка чтения")
+                                .setMessage(result.message)
                                 .setPositiveButton("Закрыть", null)
                                 .show()
                         }
