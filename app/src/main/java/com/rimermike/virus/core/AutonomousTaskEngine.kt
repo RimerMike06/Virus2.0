@@ -2,7 +2,7 @@ package com.rimermike.virus.core
 
 import java.util.UUID
 
-enum class AutonomousTaskStatus { QUEUED, RUNNING, WAITING_FOR_APPROVAL, COMPLETED, FAILED, CANCELLED }
+enum class AutonomousTaskStatus { QUEUED, RUNNING, WAITING_FOR_APPROVAL, APPROVAL_EXECUTING, COMPLETED, FAILED, CANCELLED }
 enum class AutonomousStepStatus { PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED }
 
 data class AutonomousStep(
@@ -94,6 +94,21 @@ class AutonomousTaskEngine(
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
         if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) return task
         return run(taskId)
+    }
+
+    /**
+     * Durably claims a pending approval before the side effect starts. The claim is
+     * intentionally not recoverable: after process death the result is unknown and
+     * the action must never be replayed automatically.
+     */
+    @Synchronized
+    fun beginApproval(taskId: String): Boolean {
+        val task = store.get(taskId) ?: return false
+        if (task.status != AutonomousTaskStatus.WAITING_FOR_APPROVAL) return false
+        val index = task.currentStep
+        if (index !in task.steps.indices || task.steps[index].status != AutonomousStepStatus.PENDING) return false
+        store.save(task.copy(status = AutonomousTaskStatus.APPROVAL_EXECUTING, updatedAtMillis = clock()))
+        return true
     }
 
     /**
