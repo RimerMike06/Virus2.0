@@ -88,4 +88,32 @@ class AndroidToolRoutingTest {
         assertEquals(1, file.calls)
         assertTrue(result.output.orEmpty().contains("observed:android.file_read"))
     }
+
+    @Test fun destructiveToolRequiresExactOneTimeApproval() {
+        var calls = 0
+        val destructive = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.file_delete", "delete", ActionRisk.DESTRUCTIVE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                calls++
+                assertTrue(context.explicitlyConfirmed)
+                return ToolExecutionResult(true, "deleted")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(destructive) }
+        val selected = mapOf("uri" to "content://provider/document/123")
+
+        assertEquals(false, registry.execute("android.file_delete", selected).success)
+        assertEquals(0, calls)
+
+        val mismatchedApproval = registry.approve("android.file_delete", selected)
+        assertTrue(mismatchedApproval != null)
+        assertEquals(false, registry.execute("android.file_delete", mapOf("uri" to "content://provider/document/456"), mismatchedApproval).success)
+        assertEquals(0, calls)
+
+        val approval = registry.approve("android.file_delete", selected)
+        assertTrue(registry.execute("android.file_delete", selected, approval).success)
+        assertEquals(1, calls)
+        assertEquals(false, registry.execute("android.file_delete", selected, approval).success)
+        assertEquals(1, calls)
+    }
 }
