@@ -54,6 +54,53 @@ private class AndroidSafWorkspace(context: Context) {
         return current
     }
     fun rootName(): String = root()?.let { name(rootDocument(it)) } ?: "папка не выбрана"
+
+    private fun approvalTargetUris(arguments: Map<String, String>, operation: String): List<Uri> =
+        when (operation) {
+            "folder_create" -> listOf(find(arguments["parent"].orEmpty()))
+            "file_rename" -> listOf(find(arguments["path"].orEmpty()))
+            "file_copy", "file_move" -> listOf(
+                find(arguments["source"].orEmpty()),
+                find(arguments["destination"].orEmpty())
+            )
+            "file_batch_delete" -> arguments["paths"].orEmpty()
+                .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                .sortedByDescending { it.count { ch -> ch == '/' } }
+                .map { find(it) }
+            else -> throw IllegalArgumentException("Неизвестная операция файлового менеджера.")
+        }
+
+    fun bindApprovalArguments(arguments: Map<String, String>, operation: String): Map<String, String> {
+        val tree = root() ?: error("Сначала выбери рабочую папку файлового менеджера.")
+        val targets = approvalTargetUris(arguments, operation)
+        val label = when (operation) {
+            "folder_create" -> "${name(targets.single())} / ${arguments["name"].orEmpty()} (новая папка)"
+            "file_rename" -> "${name(targets.single())} → ${arguments["name"].orEmpty()}"
+            "file_copy" -> "${name(targets[0])} → ${name(targets[1])} (копирование)"
+            "file_move" -> "${name(targets[0])} → ${name(targets[1])} (перемещение)"
+            "file_batch_delete" -> targets.joinToString(", ") { name(it) }
+            else -> "объект файлового менеджера"
+        }
+        return arguments + mapOf(
+            "__virus_workspace_tree" to tree.toString(),
+            "__virus_target_uris" to targets.joinToString("\n") { it.toString() },
+            "__virus_resource_name" to label,
+            "__virus_resource_source" to rootName()
+        )
+    }
+
+    fun verifyApprovalArguments(arguments: Map<String, String>, operation: String) {
+        val expectedTree = arguments["__virus_workspace_tree"]
+            ?: error("Рабочая папка не была зафиксирована при подтверждении.")
+        require(root()?.toString() == expectedTree) {
+            "Рабочая папка изменилась после подтверждения. Ничего не выполнено; повтори запрос."
+        }
+        val expectedTargets = arguments["__virus_target_uris"]?.split('\n').orEmpty()
+        val currentTargets = approvalTargetUris(arguments, operation).map { it.toString() }
+        require(expectedTargets.isNotEmpty() && currentTargets == expectedTargets) {
+            "Файловый объект или папка назначения изменились после подтверждения. Ничего не выполнено; повтори запрос."
+        }
+    }
     fun createFolder(parentPath: String, folderName: String): Uri {
         require(validName(folderName)) { "Недопустимое имя папки." }
         val parent = find(parentPath)
@@ -176,11 +223,15 @@ class AndroidFileListTool(context: Context) : AssistantTool {
 }
 
 class AndroidFolderCreateTool(context: Context) : AssistantTool {
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
+        workspace.bindApprovalArguments(arguments, "folder_create")
+
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.folder_create", "Create a folder in the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Создание папки требует подтверждения.")
         return try {
+            workspace.verifyApprovalArguments(arguments, "folder_create")
             val uri = workspace.createFolder(arguments["parent"].orEmpty(), arguments["name"].orEmpty())
             ToolExecutionResult(true, "Папка создана: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
@@ -190,11 +241,15 @@ class AndroidFolderCreateTool(context: Context) : AssistantTool {
 }
 
 class AndroidFileRenameTool(context: Context) : AssistantTool {
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
+        workspace.bindApprovalArguments(arguments, "file_rename")
+
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_rename", "Rename one object inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Переименование требует подтверждения.")
         return try {
+            workspace.verifyApprovalArguments(arguments, "file_rename")
             val uri = workspace.rename(arguments["path"].orEmpty(), arguments["name"].orEmpty())
             ToolExecutionResult(true, "Объект переименован: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
@@ -204,11 +259,15 @@ class AndroidFileRenameTool(context: Context) : AssistantTool {
 }
 
 class AndroidFileCopyTool(context: Context) : AssistantTool {
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
+        workspace.bindApprovalArguments(arguments, "file_copy")
+
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_copy", "Copy one file or folder inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Копирование требует подтверждения.")
         return try {
+            workspace.verifyApprovalArguments(arguments, "file_copy")
             val uri = workspace.copy(arguments["source"].orEmpty(), arguments["destination"].orEmpty(), arguments["name"])
             ToolExecutionResult(true, "Копия создана: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
@@ -218,11 +277,15 @@ class AndroidFileCopyTool(context: Context) : AssistantTool {
 }
 
 class AndroidFileMoveTool(context: Context) : AssistantTool {
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
+        workspace.bindApprovalArguments(arguments, "file_move")
+
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_move", "Move one file or folder inside the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Перемещение требует подтверждения.")
         return try {
+            workspace.verifyApprovalArguments(arguments, "file_move")
             val uri = workspace.move(arguments["source"].orEmpty(), arguments["destination"].orEmpty())
             ToolExecutionResult(true, "Объект перемещён: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
@@ -243,12 +306,16 @@ class AndroidFileSearchTool(context: Context) : AssistantTool {
 }
 
 class AndroidFileBatchDeleteTool(context: Context) : AssistantTool {
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
+        workspace.bindApprovalArguments(arguments, "file_batch_delete")
+
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.file_batch_delete", "Delete 1 to 50 exact relative paths from the selected SAF workspace. Requires explicit one-time approval.", ActionRisk.DESTRUCTIVE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Пакетное удаление требует подтверждения.")
         return try {
             val paths = arguments["paths"].orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            workspace.verifyApprovalArguments(arguments, "file_batch_delete")
             val count = workspace.deleteMany(paths)
             ToolExecutionResult(true, "Удалено объектов: " + count + ".")
         } catch (e: Exception) {
