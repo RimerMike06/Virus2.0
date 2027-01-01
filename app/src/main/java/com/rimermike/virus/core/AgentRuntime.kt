@@ -35,6 +35,21 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         if (listOf("поделиться выбранным файлом", "отправить выбранный файл").any(lower::contains)) {
             requested["android.share_file"] = emptyMap()
         }
+        extractTarget(normalized, lower, listOf("открой сайт ", "открой адрес ", "перейди на сайт "))?.let {
+            requested["network.browser"] = mapOf("url" to it)
+        }
+        extractTarget(normalized, lower, listOf("сделай http get ", "получи страницу ", "http get "))?.let {
+            requested["network.http_get"] = mapOf("url" to it)
+        }
+        extractTarget(normalized, lower, listOf("вызови api ", "получи json из api "))?.let {
+            requested["network.api_get"] = mapOf("url" to it)
+        }
+        extractTarget(normalized, lower, listOf("скачай файл ", "загрузи файл по ссылке "))?.let {
+            requested["network.download"] = mapOf("url" to it)
+        }
+        if (listOf("диагностика сети", "проверь интернет соединение", "проверь подключение к интернету").any(lower::contains)) {
+            requested["network.diagnostics"] = emptyMap()
+        }
         if (listOf("список приложений", "какие приложения установлены", "покажи приложения", "перечень приложений").any(lower::contains)) {
             requested["android.app_list"] = emptyMap()
         }
