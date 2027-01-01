@@ -64,7 +64,8 @@ class AutonomousTaskEngine(
     private val policy: AutonomousExecutionPolicy = AutonomousExecutionPolicy(),
     private val clock: () -> Long = System::currentTimeMillis
 ) {
-    fun submit(goal: String, successCriteria: String, steps: List<String>): AutonomousTask {
+    /** Persists a new task without executing it; background schedulers can enqueue its ID. */
+    fun create(goal: String, successCriteria: String, steps: List<String>): AutonomousTask {
         require(goal.isNotBlank()) { "Цель задачи не может быть пустой." }
         require(successCriteria.isNotBlank()) { "Нужно определить критерий успеха." }
         require(steps.isNotEmpty() && steps.size <= policy.maxSteps) { "Недопустимое количество шагов." }
@@ -80,8 +81,12 @@ class AutonomousTaskEngine(
             updatedAtMillis = now
         )
         store.save(task)
-        return run(task.id)
+        return task
     }
+
+    /** Creates and immediately runs a task on the caller's background executor. */
+    fun submit(goal: String, successCriteria: String, steps: List<String>): AutonomousTask =
+        run(create(goal, successCriteria, steps).id)
 
     /** Resume a saved task after app restart; completed/failed/cancelled tasks are not rerun. */
     fun resume(taskId: String): AutonomousTask {
