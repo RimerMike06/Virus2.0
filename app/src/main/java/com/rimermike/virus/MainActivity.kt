@@ -1247,6 +1247,8 @@ class MainActivity : Activity() {
                 when {
                     arguments.containsKey("__virus_workspace_tree") ->
                         "Источник: рабочая папка «${arguments["__virus_resource_source"] ?: "Android"}»\n"
+                    arguments.containsKey("__virus_package_name") ->
+                        "Источник: установленное приложение Android\n"
                     arguments.containsKey("__virus_resource_uri") ->
                         "Источник: выбранный документ Android\n"
                     else -> "Источник: снимок экрана VIRUS\n"
@@ -1255,7 +1257,7 @@ class MainActivity : Activity() {
             resourceSize?.let { append("Размер: ").append(it).append(" байт\n") }
             resourceHash?.let { append("SHA-256: ").append(it).append("\n") }
         }
-        val visible = arguments.filterKeys { !it.startsWith("__virus_resource_") }
+        val visible = arguments.filterKeys { !it.startsWith("__virus_") }
         append("Параметры операции:")
         if (visible.isEmpty()) append("\n(нет)") else visible.forEach { (key, value) ->
             append("\n").append(key).append(" = ").append(value.take(500))
