@@ -16,7 +16,7 @@ class TerminalAssistantTool(filesDirectory: File) : AssistantTool {
 
     override val descriptor = AssistantToolDescriptor(
         id = "terminal.read_only",
-        description = "Run a single read-only command in the isolated VIRUS app terminal. Allowed: pwd, ls, cat, echo, date, whoami, uname, getprop, df, ps, id, help.",
+        description = "Run a single read-only command in the isolated VIRUS app terminal. Allowed: pwd, ls, find, cat, head, tail, grep, stat, wc, du, echo, date, whoami, uname, getprop, df, ps, id, help.",
         risk = ActionRisk.SAFE
     )
 
@@ -28,7 +28,7 @@ class TerminalAssistantTool(filesDirectory: File) : AssistantTool {
         if (command.isBlank()) return ToolExecutionResult(false, "Не указана команда терминала.")
         if (command.length > 512) return ToolExecutionResult(false, "Команда слишком длинная.")
         val commandName = command.substringBefore(' ').lowercase()
-        val allowed = setOf("help", "pwd", "ls", "cat", "echo", "date", "whoami", "uname", "getprop", "df", "ps", "id")
+        val allowed = setOf("help", "pwd", "ls", "find", "cat", "head", "tail", "grep", "stat", "wc", "du", "echo", "date", "whoami", "uname", "getprop", "df", "ps", "id")
         if (commandName !in allowed) {
             return ToolExecutionResult(false, "Команда '$commandName' не разрешена для вызова из AI Core.")
         }
