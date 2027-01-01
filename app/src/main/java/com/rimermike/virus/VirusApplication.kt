@@ -4,6 +4,7 @@ import android.app.Application
 import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.ChatMemoryStore
+import com.rimermike.virus.ai.SkillStore
 import com.rimermike.virus.core.AndroidAppManagementToolPack
 import com.rimermike.virus.core.AndroidDeviceControlToolPack
 import com.rimermike.virus.core.AndroidDiagnosticsTool
@@ -28,7 +29,7 @@ class VirusApplication : Application() {
 
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val provider by lazy { AiProviderClient(credentials) }
-    private val taskAssistant by lazy { AiAssistantEngine(provider, ChatMemoryStore(applicationContext)) }
+    private val taskAssistant by lazy { AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext)) }
 
     /** Single app-wide registry shared by chat and background task execution. */
     val toolRegistry: AssistantToolRegistry by lazy {
