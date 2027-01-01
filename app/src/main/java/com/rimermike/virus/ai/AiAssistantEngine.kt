@@ -67,10 +67,12 @@ class AiAssistantEngine(
             response.toolCalls.take(MAX_TOOL_CALLS_PER_ROUND).forEach { call ->
                 val toolId = ToolKnowledgeCatalog.toolIdForFunction(call.functionName)
                 val args = call.arguments.toStringMap()
+                val descriptor = toolId?.let { id -> registry.descriptors().firstOrNull { it.id == id } }
                 val result = when {
                     call.id.isBlank() -> "Инструмент не запущен: провайдер не передал идентификатор вызова."
-                    toolId == null -> "Инструмент не запущен: неизвестное имя функции."
-                    !ToolKnowledgeCatalog.mayAutoExecute(toolId, args) ->
+                    !call.argumentsValid -> "Инструмент не запущен: параметры вызова имеют неверный JSON-формат."
+                    toolId == null || descriptor == null -> "Инструмент не запущен: неизвестное имя функции."
+                    !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk) ->
                         "Инструмент $toolId не запускался. Автоматический режим пока разрешает только проверенные read-only операции; для остальных действий требуется отдельный пользовательский сценарий подтверждения."
                     else -> registry.execute(toolId, args).let {
                         if (it.success) "Успешно: ${it.message}" else "Ошибка: ${it.message}"
@@ -111,7 +113,7 @@ class AiAssistantEngine(
 
     companion object {
         private const val MAX_CONTEXT_MESSAGES = 24
-        private const val MAX_TOOL_ROUNDS = 4
+        private const val MAX_TOOL_ROUNDS = 5
         private const val MAX_TOOL_CALLS_PER_ROUND = 4
         private const val MAX_TOOL_RESULT_CHARS = 12_000
     }
