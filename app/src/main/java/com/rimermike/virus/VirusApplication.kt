@@ -36,6 +36,7 @@ class VirusApplication : Application() {
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val provider by lazy { AiProviderClient(credentials) }
     private val taskAssistant by lazy { AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext)) }
+    val taskPlanner by lazy { TaskPlanner(provider) }
 
     /** Single app-wide registry shared by chat and background task execution. */
     val toolRegistry: AssistantToolRegistry by lazy {
@@ -110,7 +111,7 @@ class VirusApplication : Application() {
         if (planOnly || explicitExecution ||
             decisionRoute.mode == com.rimermike.virus.ai.DecisionMode.AUTONOMOUS_TASK
         ) {
-            val plan = TaskPlanner(provider).createPlan(text)
+            val plan = taskPlanner.createPlan(text)
             val details = buildString {
                 append("План: ").append(plan.title)
                 if (plan.chosenStrategy.isNotBlank()) append(". Выбранная стратегия: ").append(plan.chosenStrategy)
