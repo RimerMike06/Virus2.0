@@ -89,6 +89,11 @@ class VirusAccessibilityService : AccessibilityService() {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             "Системный снимок экрана через Accessibility API доступен начиная с Android 11."
         }
+        // Keep only the newest screenshot in the private cache; older captures may
+        // contain personal information and are not needed by the current vision tool.
+        latestScreenshotFile?.delete()
+        latestScreenshotFile = null
+        cacheDir.listFiles()?.filter { it.name.startsWith("virus-screen-") }?.forEach { it.delete() }
         val future = CompletableFuture<File>()
         onMain { takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(screenshot: ScreenshotResult) {
