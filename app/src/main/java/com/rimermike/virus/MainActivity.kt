@@ -450,6 +450,20 @@ class MainActivity : Activity() {
             }
         })
         toolsPanel.addView(Button(this).apply {
+            text = "Проверить Wi-Fi"
+            setOnClickListener {
+                val result = toolRegistry.execute("network.wifi", mapOf("action" to "get"))
+                showMessage(result.message)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Открыть настройки Wi-Fi"
+            setOnClickListener {
+                val result = toolRegistry.execute("android.settings", mapOf("section" to "wifi"))
+                showMessage(result.message)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
             text = "Открыть интернет-адрес"
             setOnClickListener {
                 val urlInput = EditText(this@MainActivity).apply {
