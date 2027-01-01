@@ -129,6 +129,8 @@ class ProjectBatchPatchEngine(
         }
 
         val saved = mutableListOf<SavedOriginal>()
+        val operationId = UUID.randomUUID().toString()
+        val operationCreatedAt = clock()
         try {
             selected.forEach { change ->
                 val id = snapshotStore.save(
@@ -137,7 +139,10 @@ class ProjectBatchPatchEngine(
                         relativePath = change.relativePath,
                         originalContent = change.originalContent,
                         appliedRevision = null,
-                        originalRevision = change.expectedRevision
+                        originalRevision = change.expectedRevision,
+                        operationId = operationId,
+                        operationKind = "BATCH",
+                        createdAtMillis = operationCreatedAt
                     )
                 )
                 saved += SavedOriginal(change, id)
