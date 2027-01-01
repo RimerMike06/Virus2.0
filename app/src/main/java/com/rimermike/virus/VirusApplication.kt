@@ -51,7 +51,7 @@ class VirusApplication : Application() {
     val projectUnderstanding by lazy { ProjectUnderstanding(projectWorkspaceProvider) }
     /** Revision-aware preview/apply/restore engine; callers must pass explicit approval before writes. */
     val projectPatchSnapshotStore by lazy { AndroidProjectPatchSnapshotStore(applicationContext, credentials) }
-    val sourcePatchEngine by lazy { SourcePatchEngine(projectWorkspaceProvider) }
+    val sourcePatchEngine by lazy { SourcePatchEngine(projectWorkspaceProvider, projectPatchSnapshotStore) }
     private val taskAssistant by lazy {
         AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback, { text -> ProjectAssistantContextProvider(projectWorkspaceStore, projectUnderstanding).contextFor(text) })
     }
