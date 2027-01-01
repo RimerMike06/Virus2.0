@@ -55,6 +55,63 @@ object ToolKnowledgeCatalog {
 
     internal val documentedToolIds: Set<String> get() = usage.keys
 
+    private val functionArgumentNames = listOf(
+        "app", "section", "uri", "text", "stream", "action", "level", "mode",
+        "content", "path", "parent", "name", "source", "destination", "query",
+        "paths", "url", "package", "command"
+    )
+
+    private val automaticReadOnlyTools = setOf(
+        "android.device_info", "android.app_list", "android.app_info",
+        "android.clipboard_read", "android.file_read", "android.file_list", "android.file_search",
+        "android.battery", "android.memory", "android.storage", "android.cpu",
+        "android.thermal", "android.sensors", "android.network", "network.diagnostics"
+    )
+
+    fun functionName(toolId: String): String = "virus_" + toolId.replace('.', '_')
+
+    fun toolIdForFunction(functionName: String): String? =
+        functionName.removePrefix("virus_").replace('_', '.')
+            .takeIf { functionName.startsWith("virus_") && it in usage.keys }
+
+    fun providerDefinitions(descriptors: List<AssistantToolDescriptor>): List<ProviderToolDefinition> {
+        val properties = JSONObject()
+        functionArgumentNames.forEach { name ->
+            properties.put(name, JSONObject().put("type", "string").put("description", "Tool argument: $name"))
+        }
+        val parameters = JSONObject()
+            .put("type", "object")
+            .put("properties", properties)
+            .put("additionalProperties", false)
+        return descriptors.sortedBy { it.id }.map { descriptor ->
+            ProviderToolDefinition(
+                id = descriptor.id,
+                functionName = functionName(descriptor.id),
+                description = descriptor.description + " " + (usage[descriptor.id] ?: ""),
+                parameters = JSONObject(parameters.toString())
+            )
+        }
+    }
+
+    /**
+     * LLM calls are initially restricted to an explicit read-only allowlist.
+     * Risk labels alone are insufficient because some legacy descriptors are
+     * marked SAFE even when their arguments can change device state.
+     */
+    fun mayAutoExecute(toolId: String, arguments: Map<String, String>): Boolean {
+        if (toolId !in automaticReadOnlyTools) return false
+        return when (toolId) {
+            "android.clipboard_read", "android.file_read" -> true
+            "android.file_list" -> arguments.keys.all { it == "path" }
+            "android.file_search" -> arguments.keys.all { it == "query" } && !arguments["query"].isNullOrBlank()
+            "android.app_info" -> arguments.keys.all { it == "app" } && !arguments["app"].isNullOrBlank()
+            "network.diagnostics", "android.device_info", "android.app_list",
+            "android.battery", "android.memory", "android.storage", "android.cpu",
+            "android.thermal", "android.sensors", "android.network" -> arguments.isEmpty()
+            else -> false
+        }
+    }
+
     fun render(descriptors: List<AssistantToolDescriptor>): String = buildString {
         appendLine("КАТАЛОГ ИНСТРУМЕНТОВ VIRUS")
         appendLine("Это перечень инструментов, реально зарегистрированных в текущем запуске приложения. Используй только перечисленные ID и не выдумывай отсутствующие возможности.")
