@@ -46,7 +46,8 @@ class AndroidAppLaunchTool(context: Context) : AndroidManagementTool(context.app
         ActionRisk.SAFE
     )
 
-    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        return try {
         val target = arguments["app"]?.trim().orEmpty()
         if (target.isBlank()) return ToolExecutionResult(false, "Укажи название приложения или package name.")
         val pm = app.packageManager
@@ -61,6 +62,7 @@ class AndroidAppLaunchTool(context: Context) : AndroidManagementTool(context.app
         app.startActivity(launchIntent)
         ToolExecutionResult(true, "Команда запуска передана Android: ${match.loadLabel(pm)} (${match.activityInfo.packageName}).")
         } catch (e: Exception) { failed("Не удалось запустить приложение", e) }
+    }
     }
 }
 
