@@ -79,4 +79,13 @@ class AndroidToolRoutingTest {
         assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
         assertEquals("Wi-Fi", received?.get("section"))
     }
+
+    @Test fun explicitSelectedFileReadRoutesToFileTool() {
+        val file = FakeTool(AssistantToolDescriptor("android.file_read", "read selected file", ActionRisk.SAFE))
+        val registry = AssistantToolRegistry().apply { register(file) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Прочитай выбранный файл.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals(1, file.calls)
+        assertTrue(result.output.orEmpty().contains("observed:android.file_read"))
+    }
 }
