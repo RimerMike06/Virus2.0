@@ -175,12 +175,37 @@ class MainActivity : Activity() {
                     aiExecutor.execute {
                         var pendingApproval: PendingToolApproval? = null
                         val result = try {
-                            val reply = assistant.reply(prompt, toolRegistry)
-                            pendingApproval = reply.pendingToolApproval
-                            val transcript = reply.conversation.joinToString("\n\n") { item ->
-                                (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content
+                            val route = com.rimermike.virus.ai.DecisionEngine.classify(prompt)
+                            if (route.mode == com.rimermike.virus.ai.DecisionMode.AUTONOMOUS_TASK) {
+                                val planned = taskPlanner.createPlan(prompt)
+                                val app = application as VirusApplication
+                                val saved = app.taskEngine.create(
+                                    planned.title,
+                                    planned.successCriteria,
+                                    planned.steps
+                                )
+                                AutonomousTaskWorker.enqueue(this@MainActivity, saved.id)
+                                buildString {
+                                    append("Decision Engine: сложная задача распознана автоматически.")
+                                    append("\\nПричины: ").append(route.reasons.joinToString("; "))
+                                    append("\\n\\n").append(planned.title)
+                                    append("\\nШагов: ").append(planned.steps.size)
+                                    append("\\nКритерий успеха: ").append(planned.successCriteria)
+                                    if (planned.cautions.isNotEmpty()) {
+                                        append("\\n\\nОграничения:")
+                                        planned.cautions.forEach { append("\\n• ").append(it) }
+                                    }
+                                    append("\\n\\nЗадача сохранена и поставлена в очередь. ID: ").append(saved.id)
+                                    append("\\nОперации, требующие подтверждения, останутся остановленными до твоего разрешения.")
+                                }
+                            } else {
+                                val reply = assistant.reply(prompt, toolRegistry)
+                                pendingApproval = reply.pendingToolApproval
+                                val transcript = reply.conversation.joinToString("\\n\\n") { item ->
+                                    (if (item.role == "user") "Ты" else "VIRUS") + ":\\n" + item.content
+                                }
+                                transcript.ifBlank { reply.answer }
                             }
-                            transcript.ifBlank { reply.answer }
                         } catch (error: Exception) {
                             "Ошибка: " + (error.message ?: "неизвестная ошибка")
                         }
