@@ -22,14 +22,17 @@ data class AutonomousTask(
     val currentStep: Int = 0,
     val createdAtMillis: Long,
     val updatedAtMillis: Long = createdAtMillis,
-    val finalReport: String? = null
+    val finalReport: String? = null,
+    val replanCount: Int = 0
 )
 
 data class StepExecutionResult(
     val success: Boolean,
     val message: String,
     val waitingForApproval: Boolean = false,
-    val retryable: Boolean = false
+    val retryable: Boolean = false,
+    /** True when a side effect may have happened but its final state cannot be proven. */
+    val outcomeUnknown: Boolean = false
 )
 
 fun interface AutonomousStepExecutor {
@@ -54,11 +57,13 @@ interface AutonomousTaskStore {
 
 data class AutonomousExecutionPolicy(
     val maxSteps: Int = 12,
-    val maxAttemptsPerStep: Int = 2
+    val maxAttemptsPerStep: Int = 2,
+    val maxReplans: Int = 2
 ) {
     init {
         require(maxSteps in 1..50)
         require(maxAttemptsPerStep in 1..5)
+        require(maxReplans in 0..5)
     }
 }
 
@@ -97,6 +102,41 @@ class AutonomousTaskEngine(
     /** Creates and immediately runs a task on the caller's background executor. */
     fun submit(goal: String, successCriteria: String, steps: List<String>): AutonomousTask =
         run(create(goal, successCriteria, steps).id)
+
+    /**
+     * Replace only the failed and not-yet-run tail of a task. Completed checkpoints
+     * are retained. Replanning is refused after an approval claim or any step whose
+     * side-effect outcome is unknown, because a new plan could duplicate that action.
+     */
+    @Synchronized
+    fun replan(taskId: String, replacementSteps: List<String>, reason: String): AutonomousTask {
+        val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
+        require(task.status == AutonomousTaskStatus.FAILED) { "Перепланировать можно только остановленную из-за ошибки задачу." }
+        require(task.replanCount < policy.maxReplans) { "Исчерпан лимит перепланирований." }
+        require(reason.isNotBlank()) { "Нужно указать причину перепланирования." }
+        require(replacementSteps.isNotEmpty()) { "Новый план не содержит шагов." }
+        val completed = task.steps.take(task.currentStep).filter { it.status == AutonomousStepStatus.SUCCEEDED }
+        val failedOrPending = task.steps.drop(task.currentStep)
+        require(failedOrPending.none { it.outcomeUnknown }) {
+            "Результат предыдущего действия неизвестен. Перепланирование заблокировано во избежание повторного побочного эффекта."
+        }
+        require(completed.size + replacementSteps.size <= policy.maxSteps) {
+            "Новый план превышает лимит шагов."
+        }
+        val updated = task.copy(
+            steps = completed + replacementSteps.map { instruction ->
+                require(instruction.isNotBlank()) { "Шаг нового плана не может быть пустым." }
+                AutonomousStep(instruction = instruction.trim())
+            },
+            currentStep = completed.size,
+            status = AutonomousTaskStatus.QUEUED,
+            updatedAtMillis = clock(),
+            finalReport = "План пересмотрен (${task.replanCount + 1}/${policy.maxReplans}). Причина: ${reason.trim()}",
+            replanCount = task.replanCount + 1
+        )
+        store.save(updated)
+        return updated
+    }
 
     /** Resume a saved task after app restart; completed/failed/cancelled tasks are not rerun. */
     @Synchronized
@@ -254,7 +294,11 @@ class AutonomousTaskEngine(
                 continue
             }
 
-            val failed = runningStep.copy(status = AutonomousStepStatus.FAILED, lastResult = result.message)
+            val failed = runningStep.copy(
+                status = AutonomousStepStatus.FAILED,
+                lastResult = result.message,
+                outcomeUnknown = result.outcomeUnknown
+            )
             task = task.withStep(index, failed).copy(updatedAtMillis = clock())
             store.save(task)
             if (!result.retryable || failed.attempts >= policy.maxAttemptsPerStep) {
