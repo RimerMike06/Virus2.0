@@ -8,7 +8,10 @@ import java.util.UUID
 
 /** Durable, workspace-scoped storage for source-patch recovery snapshots. */
 interface ProjectPatchSnapshotStore {
+    /** Saves the original content before a write; appliedRevision is initially null. */
     fun save(workspaceId: String, snapshot: ProjectPatchSnapshot): String
+    /** Records the provider revision after a successful write. */
+    fun markApplied(workspaceId: String, snapshotId: String, appliedRevision: String): ProjectPatchSnapshot
     fun get(workspaceId: String, snapshotId: String): ProjectPatchSnapshot?
     fun listIds(workspaceId: String): List<String>
     fun remove(workspaceId: String, snapshotId: String): Boolean
@@ -27,32 +30,29 @@ class AndroidProjectPatchSnapshotStore(
     @Synchronized
     override fun save(workspaceId: String, snapshot: ProjectPatchSnapshot): String {
         require(workspaceId.isNotBlank()) { "Workspace ID must not be blank." }
+        require(snapshot.appliedRevision == null) { "A new snapshot must be pending until the write succeeds." }
         require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
             "Snapshot exceeds the maximum supported size."
         }
         ProjectPathPolicy.normalizeRelativePath(snapshot.relativePath)
         check(directory.exists() || directory.mkdirs()) { "Cannot create snapshot storage directory." }
         val id = UUID.randomUUID().toString()
-        val payload = JSONObject()
-            .put("workspaceId", workspaceId)
-            .put("relativePath", snapshot.relativePath)
-            .put("originalContent", snapshot.originalContent)
-            .put("appliedRevision", snapshot.appliedRevision)
-            .put("originalRevision", snapshot.originalRevision)
-            .toString()
-        val encrypted = encryption.encryptLocalData(payload)
-        val target = fileFor(id)
-        val temporary = File(directory, ".$id.tmp")
-        try {
-            temporary.writeText(encrypted, Charsets.UTF_8)
-            check(temporary.length() <= MAX_ENCRYPTED_BYTES) { "Encrypted snapshot exceeds storage limit." }
-            if (!temporary.renameTo(target)) {
-                throw IllegalStateException("Cannot atomically publish snapshot file.")
-            }
-        } finally {
-            if (temporary.exists()) temporary.delete()
-        }
+        writePayload(id, workspaceId, snapshot)
         return id
+    }
+
+    @Synchronized
+    override fun markApplied(
+        workspaceId: String,
+        snapshotId: String,
+        appliedRevision: String
+    ): ProjectPatchSnapshot {
+        require(appliedRevision.isNotBlank()) { "Applied revision must not be blank." }
+        val existing = requireNotNull(get(workspaceId, snapshotId)) { "Snapshot not found." }
+        require(existing.appliedRevision == null) { "Snapshot has already been finalized." }
+        val finalized = existing.copy(appliedRevision = appliedRevision)
+        writePayload(validateId(snapshotId), workspaceId, finalized)
+        return finalized
     }
 
     @Synchronized
@@ -67,7 +67,7 @@ class AndroidProjectPatchSnapshotStore(
         val snapshot = ProjectPatchSnapshot(
             relativePath = ProjectPathPolicy.normalizeRelativePath(json.getString("relativePath")),
             originalContent = json.getString("originalContent"),
-            appliedRevision = json.getString("appliedRevision"),
+            appliedRevision = json.optString("appliedRevision").takeIf { it.isNotBlank() },
             originalRevision = json.getString("originalRevision")
         )
         require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
@@ -94,6 +94,29 @@ class AndroidProjectPatchSnapshotStore(
         val id = validateId(snapshotId)
         if (get(workspaceId, id) == null) return false
         return fileFor(id).delete()
+    }
+
+    private fun writePayload(id: String, workspaceId: String, snapshot: ProjectPatchSnapshot) {
+        check(directory.exists() || directory.mkdirs()) { "Cannot create snapshot storage directory." }
+        val payload = JSONObject()
+            .put("workspaceId", workspaceId)
+            .put("relativePath", snapshot.relativePath)
+            .put("originalContent", snapshot.originalContent)
+            .put("appliedRevision", snapshot.appliedRevision ?: "")
+            .put("originalRevision", snapshot.originalRevision)
+            .toString()
+        val encrypted = encryption.encryptLocalData(payload)
+        val target = fileFor(id)
+        val temporary = File(directory, ".$id.tmp")
+        try {
+            temporary.writeText(encrypted, Charsets.UTF_8)
+            check(temporary.length() <= MAX_ENCRYPTED_BYTES) { "Encrypted snapshot exceeds storage limit." }
+            if (!temporary.renameTo(target)) {
+                throw IllegalStateException("Cannot atomically publish snapshot file.")
+            }
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
     }
 
     private fun fileFor(id: String): File {
