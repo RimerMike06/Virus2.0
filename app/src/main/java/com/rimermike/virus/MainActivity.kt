@@ -1233,17 +1233,26 @@ class MainActivity : Activity() {
                     } catch (error: Exception) {
                         com.rimermike.virus.core.ToolExecutionResult(false, error.message ?: error.javaClass.simpleName)
                     }
-                    val updated = app.taskEngine.resolveApproval(
-                        task.id,
-                        approved = true,
-                        executionResult = com.rimermike.virus.core.StepExecutionResult(result.success, result.message)
-                    )
+                    val updated = try {
+                        app.taskEngine.resolveApproval(
+                            task.id,
+                            approved = true,
+                            executionResult = com.rimermike.virus.core.StepExecutionResult(result.success, result.message)
+                        )
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            showMessage(
+                                if (result.success) "Действие выполнено, но не удалось сохранить контрольную точку задачи. Не повторяй операцию вслепую; проверь её результат. Причина: ${error.message ?: error.javaClass.simpleName}"
+                                else "Действие не выполнено, но состояние задачи не удалось обновить: ${error.message ?: error.javaClass.simpleName}"
+                            )
+                        }
+                        return@execute
+                    }
                     if (result.success && updated.status == com.rimermike.virus.core.AutonomousTaskStatus.QUEUED) {
                         try {
                             AutonomousTaskWorker.enqueue(this@MainActivity, task.id)
                         } catch (error: Exception) {
-                            app.taskEngine.cancel(task.id)
-                            runOnUiThread { showMessage("Операция выполнена, но не удалось возобновить задачу. Задача остановлена для безопасности: ${error.message ?: error.javaClass.simpleName}") }
+                            runOnUiThread { showMessage("Действие выполнено, следующая контрольная точка сохранена, но WorkManager не принял задачу. Она остаётся в очереди; повторять уже выполненную операцию не нужно. Причина: ${error.message ?: error.javaClass.simpleName}") }
                             return@execute
                         }
                     }
