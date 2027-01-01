@@ -77,8 +77,10 @@ class AiAssistantEngine(
 
 Выполни только этот шаг. Используй инструменты VIRUS, если это возможно.
 Не переходи к следующим шагам и не утверждай выполнение без успешного результата инструмента.
-Если шаг требует изменения данных, внешней передачи, запуска UI или иного действия вне
-разрешённого read-only режима, не пытайся его выполнить и объясни ограничение.
+Если шаг требует изменения данных, внешней передачи, запуска UI или иного действия,
+которое требует подтверждения, сформируй ровно один точный вызов подходящего инструмента
+с полными аргументами и остановись. Не выполняй этот вызов и не переходи к другим шагам:
+VIRUS покажет пользователю инструмент и параметры для одноразового подтверждения.
 """.trimIndent()
         val outcome = runToolConversation(
             buildSystemPrompt(descriptors, step.instruction),
@@ -180,7 +182,7 @@ class AiAssistantEngine(
                     }
                     !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk, userIntent) -> {
                         if (captureApprovalProposal && response.toolCalls.size == 1 &&
-                            descriptor.risk != com.rimermike.virus.core.ActionRisk.SAFE) {
+                            registry.requiresApproval(toolId, args)) {
                             pendingProposal = PendingToolProposal(toolId, descriptor.description, args)
                             blocked++
                             "Операция ожидает явного подтверждения пользователя."
