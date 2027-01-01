@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -19,6 +20,12 @@ import com.rimermike.virus.VirusApplication
  * navigation, bounded text-file editing, and revision-aware explicit saves.
  * It never executes project content.
  */
+/** Complete original and proposed text for one member of a multi-file AI change. */
+data class ProjectBatchFileProposal(
+    val relativePath: String,
+    val originalContent: String,
+    val proposedContent: String
+)
 class CodeWorkshopPanel(
     context: Context,
     private val onAddProject: () -> Unit,
@@ -251,6 +258,98 @@ class CodeWorkshopPanel(
             .show()
     }
 
+    /** Reviews and applies one multi-file proposal with one explicit confirmation. */
+    fun offerAiBatchProposal(proposals: List<ProjectBatchFileProposal>) {
+        val project = selectedProject
+        if (project == null) {
+            showMessage("Сначала выбери проект в Code Workshop.")
+            return
+        }
+        if (hasUnsavedChanges()) {
+            showMessage("Сначала сохрани или отмени изменения открытого файла. Пакетное изменение работает с версиями файлов на диске.")
+            return
+        }
+        val prepared = runCatching {
+            require(proposals.isNotEmpty() && proposals.size <= ProjectBatchPatchEngine.MAX_FILES) {
+                "Недопустимое количество файлов в предложении."
+            }
+            require(proposals.map { ProjectPathPolicy.normalizeRelativePath(it.relativePath) }.distinct().size == proposals.size) {
+                "В предложении повторяются пути файлов."
+            }
+            proposals.map { proposal ->
+                val path = ProjectPathPolicy.normalizeRelativePath(proposal.relativePath)
+                require(proposal.originalContent != proposal.proposedContent) { "В файле " + path + " нет изменений." }
+                val current = app.projectWorkspaceProvider.readText(project, path, ProjectBatchFileChange.MAX_FILE_BYTES)
+                require(current.content == proposal.originalContent) {
+                    "Файл " + path + " изменился после подготовки предложения. Запроси обновлённый вариант."
+                }
+                ProjectBatchFileChange(path, current.revision, current.content, proposal.proposedContent)
+            }
+        }.getOrElse {
+            showMessage("Пакет не подготовлен: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        val preview = runCatching { app.batchPatchEngine.preview(project, prepared) }.getOrElse {
+            showMessage("Не удалось проверить весь пакет: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        val excluded = linkedSetOf<String>()
+        val scroll = ScrollView(context)
+        val content = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        content.addView(text(
+            "Проект: " + project.name + "\nФайлов в пакете: " + preview.fileCount +
+                "\nСними отметку с файлов, которые нужно исключить. Ни один файл не будет записан до подтверждения всего пакета.",
+            13, primary, true
+        ))
+        preview.changes.forEach { change ->
+            val check = CheckBox(context).apply {
+                text = change.relativePath
+                isChecked = true
+                setTextColor(primary)
+                textSize = 13f
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) excluded.remove(change.relativePath) else excluded.add(change.relativePath)
+                }
+            }
+            content.addView(check)
+            val diff = buildProposalPreview(change.originalContent, change.proposedContent)
+            content.addView(text(diff.take(MAX_BATCH_FILE_PREVIEW_CHARS), 11, secondary))
+        }
+        content.addView(text(
+            "При ошибке записи VIRUS попытается восстановить уже изменённые файлы. Android SAF не гарантирует атомарность; при конфликте исходные снимки сохраняются для восстановления.",
+            11, secondary
+        ))
+        scroll.addView(content)
+        AlertDialog.Builder(context)
+            .setTitle("Единый preview • " + preview.fileCount + " файлов")
+            .setView(scroll)
+            .setPositiveButton("Применить пакет") { _, _ ->
+                val result = runCatching {
+                    val approval = app.batchPatchEngine.approve(preview, userConfirmed = true)
+                    app.batchPatchEngine.apply(project, preview, approval, excluded)
+                }
+                result.onSuccess { outcome ->
+                    val details = outcome.outcomes.joinToString("\n") {
+                        it.relativePath + ": " + it.status + " — " + it.detail
+                    }
+                    showMessage(outcome.message + if (details.isBlank()) "" else "\n\n" + details)
+                    if (outcome.status == ProjectBatchPatchStatus.APPLIED) {
+                        val activePath = openedDocument?.relativePath
+                        if (activePath != null && outcome.outcomes.any { it.relativePath == activePath }) {
+                            readDocument(project, activePath)
+                        }
+                        refreshEntries()
+                    }
+                }.onFailure {
+                    showMessage("Пакет не применён: " + (it.message ?: it.javaClass.simpleName))
+                }
+            }
+            .setNegativeButton("Отменить", null)
+            .show()
+    }
     private fun buildProposalPreview(before: String, after: String): String {
         val oldLines = before.lines()
         val newLines = after.lines()
@@ -334,5 +433,6 @@ class CodeWorkshopPanel(
     companion object {
         private const val MAX_EDITOR_BYTES = 256 * 1024
         private const val MAX_PREVIEW_LINES = 80
+        private const val MAX_BATCH_FILE_PREVIEW_CHARS = 5_000
     }
 }
