@@ -12,6 +12,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.rimermike.virus.VirusApplication
+import java.text.DateFormat
+import java.util.Date
 
 /**
  * Embedded, collapsible Code Workshop surface for the main VIRUS screen.
@@ -523,26 +525,42 @@ class CodeWorkshopPanel(
         val label: String,
         val revision: String,
         val content: String,
-        val createdAtMillis: Long
+        val createdAtMillis: Long,
+        val operationKind: String,
+        val operationId: String,
+        val snapshotId: String,
+        val restoredAtMillis: Long?
     )
 
-    /** Compares immutable versions retained in snapshots; never labels live file content as history. */
+    /** Displays every retained historical version; live file content is never mislabeled as history. */
     private fun showFileVersionHistory(project: ProjectWorkspace, relativePath: String) {
         val versions = runCatching {
             app.projectPatchSnapshotStore.listIds(project.id).mapNotNull { id ->
-                app.projectPatchSnapshotStore.get(project.id, id)
-            }.filter { it.relativePath == relativePath }.flatMap { snapshot ->
-                mutableListOf<HistoricalFileVersion>().apply {
+                app.projectPatchSnapshotStore.get(project.id, id)?.let { id to it }
+            }.filter { it.second.relativePath == relativePath }.flatMap { (snapshotId, snapshot) ->
+                buildList {
                     add(HistoricalFileVersion(
-                        "Исходная • " + snapshot.originalRevision.take(12) + " • " + snapshot.createdAtMillis,
-                        snapshot.originalRevision, snapshot.originalContent, snapshot.createdAtMillis
+                        "Исходная",
+                        snapshot.originalRevision,
+                        snapshot.originalContent,
+                        snapshot.createdAtMillis,
+                        snapshot.operationKind,
+                        snapshot.operationId,
+                        snapshotId,
+                        snapshot.restoredAtMillis
                     ))
                     val applied = snapshot.appliedContent
                     val appliedRevision = snapshot.appliedRevision
                     if (applied != null && appliedRevision != null) {
                         add(HistoricalFileVersion(
-                            "После изменения • " + appliedRevision.take(12) + " • " + snapshot.createdAtMillis,
-                            appliedRevision, applied, snapshot.createdAtMillis
+                            "После изменения",
+                            appliedRevision,
+                            applied,
+                            snapshot.createdAtMillis,
+                            snapshot.operationKind,
+                            snapshot.operationId,
+                            snapshotId,
+                            snapshot.restoredAtMillis
                         ))
                     }
                 }
@@ -552,43 +570,97 @@ class CodeWorkshopPanel(
             showMessage("Не удалось прочитать историю файла: " + (it.message ?: it.javaClass.simpleName))
             return
         }
-        if (versions.size < 2) {
-            showMessage(if (versions.isEmpty()) "Для этого файла пока нет сохранённых версий."
-                else "Сохранена только одна достоверная версия. Старые снимки без after-версии не дополняются текущим содержимым файла.")
+        if (versions.isEmpty()) {
+            showMessage("Для этого файла пока нет сохранённых исторических версий.")
             return
         }
-        val labels = versions.map { it.label }.toTypedArray()
-        AlertDialog.Builder(context)
-            .setTitle("Выбери первую версию • " + relativePath)
-            .setItems(labels) { _, firstIndex ->
-                val first = versions[firstIndex]
+        val dateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val scroll = ScrollView(context)
+        val list = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        list.addView(text("Исторических состояний: " + versions.size, 12, secondary, true))
+        versions.forEachIndexed { index, version ->
+            val card = LinearLayout(context).apply {
+                orientation = VERTICAL
+                setPadding(dp(8), dp(9), dp(8), dp(9))
+                setBackgroundColor(if (index % 2 == 0) surface else Color.rgb(23, 31, 46))
+            }
+            val status = if (version.restoredAtMillis != null) " • операция впоследствии отменена" else ""
+            card.addView(text(
+                (index + 1).toString() + ". " + version.label + status,
+                13, primary, true
+            ))
+            card.addView(text(
+                dateFormat.format(Date(version.createdAtMillis)) +
+                    " • тип: " + version.operationKind +
+                    "\nРевизия: " + version.revision.take(20) +
+                    "\nОперация: " + version.operationId.take(12),
+                10, secondary
+            ))
+            card.addView(actionButton("Просмотреть содержимое") {
+                val content = version.content
                 AlertDialog.Builder(context)
-                    .setTitle("С чем сравнить?")
-                    .setItems(labels) { _, secondIndex ->
-                        val second = versions[secondIndex]
-                        if (firstIndex == secondIndex) {
-                            showMessage("Выбери две разные версии.")
-                        } else {
-                            val diff = buildProposalPreview(first.content, second.content)
-                            AlertDialog.Builder(context)
-                                .setTitle("Сравнение версий • " + relativePath)
-                                .setMessage("Первая: " + first.label + "\nВторая: " + second.label + "\n\n" + diff)
-                                .setPositiveButton("Восстановить вторую") { _, _ ->
-                                    prepareHistoricalVersionRestore(project, relativePath, second)
-                                }
-                                .setNeutralButton("Восстановить первую") { _, _ ->
-                                    prepareHistoricalVersionRestore(project, relativePath, first)
-                                }
-                                .setNegativeButton("Закрыть", null)
-                                .show()
-                        }
-                    }
-                    .setNegativeButton("Отмена", null)
+                    .setTitle(version.label + " • " + relativePath)
+                    .setMessage(content.take(20_000) +
+                        if (content.length > 20_000) "\n… показана только часть текста." else "")
+                    .setPositiveButton("Закрыть", null)
                     .show()
+            })
+            if (versions.size > 1) {
+                card.addView(actionButton("Сравнить с другой версией") {
+                    val candidates = versions.filterIndexed { otherIndex, _ -> otherIndex != index }
+                    AlertDialog.Builder(context)
+                        .setTitle("Выбери вторую версию")
+                        .setItems(candidates.map {
+                            dateFormat.format(Date(it.createdAtMillis)) + " • " + it.label +
+                                " • " + it.revision.take(10)
+                        }.toTypedArray()) { _, selected ->
+                            showVersionComparison(project, relativePath, version, candidates[selected])
+                        }
+                        .setNegativeButton("Отмена", null)
+                        .show()
+                })
+            }
+            card.addView(actionButton("Восстановить эту версию") {
+                prepareHistoricalVersionRestore(project, relativePath, version)
+            })
+            list.addView(card)
+        }
+        scroll.addView(list)
+        AlertDialog.Builder(context)
+            .setTitle("История файла • " + relativePath)
+            .setView(scroll)
+            .setPositiveButton("Закрыть", null)
+            .show()
+    }
+
+    private fun showVersionComparison(
+        project: ProjectWorkspace,
+        relativePath: String,
+        first: HistoricalFileVersion,
+        second: HistoricalFileVersion
+    ) {
+        val dateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val diff = buildProposalPreview(first.content, second.content)
+        AlertDialog.Builder(context)
+            .setTitle("Сравнение версий • " + relativePath)
+            .setMessage(
+                "Первая: " + first.label + " • " + dateFormat.format(Date(first.createdAtMillis)) +
+                    "\nВторая: " + second.label + " • " + dateFormat.format(Date(second.createdAtMillis)) +
+                    "\n\n" + diff
+            )
+            .setPositiveButton("Восстановить вторую") { _, _ ->
+                prepareHistoricalVersionRestore(project, relativePath, second)
+            }
+            .setNeutralButton("Восстановить первую") { _, _ ->
+                prepareHistoricalVersionRestore(project, relativePath, first)
             }
             .setNegativeButton("Закрыть", null)
             .show()
     }
+
     /** Restores a retained version by creating a new, separately recoverable patch operation. */
     private fun prepareHistoricalVersionRestore(
         project: ProjectWorkspace,
@@ -724,19 +796,37 @@ class CodeWorkshopPanel(
         }
         AlertDialog.Builder(context)
             .setTitle("Сохранить файл?")
-            .setMessage("Будет изменён файл «${original.relativePath}» внутри выбранной папки проекта.")
+            .setMessage(
+                "Будет изменён файл «" + original.relativePath + "». " +
+                    "Текущее содержимое и новая версия будут сохранены в истории изменений."
+            )
             .setPositiveButton("Сохранить") { _, _ ->
                 val result = runCatching {
-                    app.projectWorkspaceProvider.writeText(
-                        project, original.relativePath, updatedContent, original.revision
+                    val preview = app.sourcePatchEngine.previewContent(
+                        project,
+                        original.relativePath,
+                        original.revision,
+                        updatedContent
                     )
+                    val approval = app.sourcePatchEngine.approve(preview, userConfirmed = true)
+                    app.sourcePatchEngine.apply(project, preview, approval)
                 }
-                result.onSuccess {
-                    openedDocument = it
+                result.onSuccess { applied ->
+                    openedDocument = applied.document
+                    editor.setText(applied.document.content)
                     publishActiveDocument()
-                    showMessage("Файл сохранён. Ревизия обновлена.")
+                    showMessage(
+                        if (applied.snapshot != null)
+                            "Файл сохранён и проверен. Обе версии добавлены в историю."
+                        else
+                            "Файл записан и проверен, но финализация истории не удалась. Предварительный снимок сохранён."
+                    )
                 }.onFailure {
-                    showMessage("Не удалось сохранить файл: ${it.message ?: it.javaClass.simpleName}. Перечитай файл перед повторной попыткой.")
+                    showMessage(
+                        "Не удалось сохранить файл: " +
+                            (it.message ?: it.javaClass.simpleName) +
+                            ". Проверь состояние файла перед повторной попыткой."
+                    )
                 }
             }
             .setNegativeButton("Отмена", null)
