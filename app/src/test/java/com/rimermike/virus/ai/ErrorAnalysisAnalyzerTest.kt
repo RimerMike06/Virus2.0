@@ -38,6 +38,21 @@ class ErrorAnalysisAnalyzerTest {
     }
 
     @Test
+    fun verifiedCauseTakesPrecedenceOverGenericStageAndKind() {
+        val entry = ErrorAnalysisEntry(
+            taskId = "task-verified",
+            stage = ErrorStage.PLANNING,
+            kind = ErrorKind.SIDE_EFFECT_UNKNOWN,
+            evidence = "unknown",
+            cause = "HTTP timeout was confirmed by provider response",
+            causeVerified = true
+        )
+        val hypothesis = ErrorAnalysisAnalyzer.classify(entry)
+        assertEquals(ErrorCauseCategory.NETWORK_OR_PROVIDER, hypothesis.category)
+        assertTrue(hypothesis.verified)
+    }
+
+    @Test
     fun permissionAndNetworkEvidenceAreClassifiedSeparately() {
         val permission = ErrorAnalysisAnalyzer.classify(
             ErrorAnalysisEntry("p", "task-p", ErrorStage.TOOL_EXECUTION, ErrorKind.TOOL_REPORTED_FAILURE, "SecurityException: permission denied")
