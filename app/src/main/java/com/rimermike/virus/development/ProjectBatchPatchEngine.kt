@@ -240,11 +240,16 @@ class ProjectBatchPatchEngine(
      */
     fun previewUndo(workspace: ProjectWorkspace, operationId: String): ProjectBatchUndoPreview {
         require(operationId.isNotBlank()) { "Не указан ID пакетной операции." }
-        val files = snapshotStore.listIds(workspace.id).mapNotNull { id ->
+        val matching = snapshotStore.listIds(workspace.id).mapNotNull { id ->
             val snapshot = snapshotStore.get(workspace.id, id) ?: return@mapNotNull null
-            if (snapshot.operationId != operationId) return@mapNotNull null
-            require(snapshot.operationKind == "BATCH") { "Запись не является пакетной операцией." }
-            require(snapshot.restoredAtMillis == null) { "Операция уже полностью или частично отменена." }
+            if (snapshot.operationId == operationId) id to snapshot else null
+        }
+        require(matching.isNotEmpty()) { "Не найдены снимки этой пакетной операции." }
+        require(matching.all { it.second.operationKind == "BATCH" }) { "Запись не является пакетной операцией." }
+        val pending = matching.filter { it.second.restoredAtMillis == null }
+        require(pending.isNotEmpty()) { "Все файлы этой пакетной операции уже отменены." }
+        require(pending.size <= MAX_FILES) { "Пакетная операция превышает допустимое число файлов." }
+        val files = pending.map { (id, snapshot) ->
             val appliedRevision = requireNotNull(snapshot.appliedRevision) {
                 "Для файла «${snapshot.relativePath}» не подтверждена ревизия применения. Общая отмена заблокирована."
             }
@@ -254,11 +259,8 @@ class ProjectBatchPatchEngine(
             }
             ProjectBatchUndoFile(id, snapshot, current.revision, current.content)
         }.sortedBy { it.snapshot.relativePath }
-        require(files.isNotEmpty()) { "Не найдены снимки этой пакетной операции." }
-        require(files.size <= MAX_FILES) { "Пакетная операция превышает допустимое число файлов." }
         return ProjectBatchUndoPreview(workspace.id, operationId, files)
     }
-
     fun approveUndo(preview: ProjectBatchUndoPreview, userConfirmed: Boolean): ProjectBatchUndoApproval {
         require(userConfirmed) { "Подтверждение общей отмены не получено." }
         require(preview.files.isNotEmpty())
@@ -308,9 +310,16 @@ class ProjectBatchPatchEngine(
                 snapshotStore.markRestored(workspace.id, item.snapshotId, restored.revision)
                 outcomes += ProjectBatchFileOutcome(item.snapshot.relativePath, "RESTORED", "Исходное содержимое восстановлено и проверено.")
             } catch (error: Exception) {
+                val observed = runCatching {
+                    provider.readText(workspace, item.snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
+                }.getOrNull()
+                val recovered = if (observed?.content == item.snapshot.originalContent) {
+                    runCatching { snapshotStore.markRestored(workspace.id, item.snapshotId, observed.revision) }.isSuccess
+                } else false
                 outcomes += ProjectBatchFileOutcome(
-                    item.snapshot.relativePath, "RESTORE_FAILED",
-                    error.message ?: "Ошибка при восстановлении файла."
+                    item.snapshot.relativePath, if (recovered) "RESTORED" else "RESTORE_FAILED",
+                    if (recovered) "Исходное содержимое обнаружено после неоднозначной ошибки записи и подтверждено."
+                    else error.message ?: "Ошибка при восстановлении файла."
                 )
                 preview.files.drop(outcomes.size).forEach { pending ->
                     outcomes += ProjectBatchFileOutcome(
