@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import java.util.Locale
 
 /** Extended package-management actions. Android remains responsible for install/uninstall confirmation. */
 class AndroidAppInfoTool(context: Context) : AssistantTool {
@@ -131,6 +130,11 @@ class AndroidAppInstallTool(context: Context) : AssistantTool {
             ?: return ToolExecutionResult(false, "Не удалось прочитать URI APK.")
         if (uri.scheme != "content") return ToolExecutionResult(false, "Для установки нужен APK, выбранный через системный выбор файла (content URI).")
         return try {
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+                app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return ToolExecutionResult(false, "Android открыл настройку установки из этого источника. Разреши её для VIRUS, затем снова выбери APK-файл.")
+            }
             app.startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 data = uri
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
