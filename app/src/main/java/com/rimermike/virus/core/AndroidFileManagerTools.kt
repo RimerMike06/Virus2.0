@@ -140,8 +140,12 @@ private class AndroidSafWorkspace(context: Context) {
             "file_batch_delete" -> targets.joinToString(", ") { name(it) }
             else -> "объект файлового менеджера"
         }
+        val destinationChildrenSnapshot = if (operation == "file_copy") {
+            children(targets[1], tree).joinToString("\n") { it.toString() }
+        } else ""
         return arguments + mapOf(
             "__virus_workspace_tree" to tree.toString(),
+            "__virus_destination_child_uris" to destinationChildrenSnapshot,
             "__virus_target_uris" to targets.joinToString("\n") { it.toString() },
             "__virus_target_identities" to targets.joinToString("\n") {
                 java.util.Base64.getUrlEncoder().withoutPadding()
@@ -299,22 +303,21 @@ private class AndroidSafWorkspace(context: Context) {
             val sourcePinned = Uri.parse(arguments["__virus_target_uris"]?.lineSequence()?.firstOrNull() ?: return null)
             val destinationPinned = Uri.parse(arguments["__virus_target_uris"]?.lineSequence()?.drop(1)?.firstOrNull() ?: return null)
             if (!sameDocumentId(source, sourcePinned) || !sameDocumentId(destination, destinationPinned) || !isDirectory(destination)) return null
-            val expectedName = arguments["name"].takeUnless { it.isNullOrBlank() } ?: name(source)
-            val matches = children(destination, tree).filter { name(it).equals(expectedName, true) }
-            if (matches.size > 1) return null
-            if (matches.size == 1) {
-                val copied = matches.single()
-                if (isDirectory(source) || isDirectory(copied)) return null
-                if (lastModifiedMillis(copied)?.let { it >= claimedAtMillis } != true) return null
-                if (sha256(source) == sha256(copied))
-                    ToolExecutionResult(true, "Копия обнаружена и сверена по SHA-256; повторное копирование не выполнялось.")
-                else null
-            } else {
+            val before = arguments["__virus_destination_child_uris"]?.split('\n').orEmpty().filter { it.isNotBlank() }.toSet()
+            if (arguments["__virus_destination_child_uris"] == null) return null
+            val currentChildren = children(destination, tree)
+            val currentIds = currentChildren.map { it.toString() }.toSet()
+            val added = currentChildren.filter { it.toString() !in before }
+            if (currentIds == before) {
                 val copied = copy(sourcePath, destinationPath, arguments["name"], tree)
                 if (!isDirectory(source) && !isDirectory(copied) && sha256(source) == sha256(copied))
                     ToolExecutionResult(true, "Копирование безопасно завершено после проверки SHA-256.")
                 else null
-            }
+            } else if (added.size == 1 && !isDirectory(source) && !isDirectory(added.single())) {
+                if (sha256(source) == sha256(added.single()))
+                    ToolExecutionResult(true, "Новый объект в папке назначения совпадает с исходным файлом по SHA-256; повтор не выполнялся.")
+                else null
+            } else null
         } catch (_: Exception) { null }
     }
 
