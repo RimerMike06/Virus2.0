@@ -42,6 +42,15 @@ class RoomAutonomousTaskStoreTest {
         assertEquals(expected, store.get("one"))
     }
 
+    @Test fun persistsInFlightApprovalAsUnknownAndKeepsItVisible() {
+        val task = task("in-flight", AutonomousTaskStatus.APPROVAL_EXECUTING)
+        store.save(task)
+        val restored = store.get("in-flight")
+        assertNotNull(restored)
+        assertEquals(AutonomousTaskStatus.APPROVAL_EXECUTING, restored?.status)
+        assertEquals(listOf("in-flight"), store.pending().map { it.id })
+    }
+
     @Test fun pendingIncludesApprovalButExcludesTerminalTasks() {
         store.save(task("running", AutonomousTaskStatus.RUNNING))
         store.save(task("approval", AutonomousTaskStatus.WAITING_FOR_APPROVAL))
