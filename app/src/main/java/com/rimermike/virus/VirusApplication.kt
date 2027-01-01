@@ -12,6 +12,7 @@ import com.rimermike.virus.core.AndroidDoNotDisturbTool
 import com.rimermike.virus.core.AndroidFileToolPack
 import com.rimermike.virus.core.AndroidManagementToolPack
 import com.rimermike.virus.core.AndroidNetworkToolPack
+import com.rimermike.virus.core.McpManager
 import com.rimermike.virus.core.AndroidScreenToolPack
 import com.rimermike.virus.core.AndroidNotificationTool
 import com.rimermike.virus.core.AndroidToolPack
@@ -46,6 +47,11 @@ class VirusApplication : Application() {
             AndroidScreenToolPack.registerInto(this, applicationContext, provider)
             register(TerminalAssistantTool(filesDir))
         }
+    }
+
+    /** MCP connections are user-initiated; app startup never contacts a remote server. */
+    val mcpManager: McpManager by lazy {
+        McpManager(applicationContext, credentials, toolRegistry)
     }
 
     /** The engine persists checkpoints in Room and executes one planned step at a time. */
