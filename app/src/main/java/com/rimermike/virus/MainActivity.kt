@@ -56,6 +56,7 @@ class MainActivity : Activity() {
         private const val REQUEST_SAVE_DIAGNOSTICS = 4107
         private const val REQUEST_VOICE_INPUT = 4108
         private const val REQUEST_RECORD_AUDIO = 4109
+        private const val REQUEST_WAKE_WORD_PERMISSIONS = 4110
     }
     private var pendingTextToSave: String? = null
     private var pendingDiagnosticArchive: ByteArray? = null
@@ -148,7 +149,44 @@ class MainActivity : Activity() {
                     speechOutput?.speak(spoken.take(4000), TextToSpeech.QUEUE_FLUSH, null, "virus-answer")
                 }
             }
+        }) 
+        val wakeWordInput = EditText(this).apply {
+            hint = "Ключевое слово, например Вирус"
+            setSingleLine(true)
+            setText(getSharedPreferences(com.rimermike.virus.core.VoskWakeWordService.PREFERENCES, MODE_PRIVATE)
+                .getString(com.rimermike.virus.core.VoskWakeWordService.KEY_WAKE_WORD, com.rimermike.virus.core.VoskWakeWordService.DEFAULT_WAKE_WORD))
+        }
+        val wakePanel = panel(
+            "Голосовая активация",
+            "Локальный Vosk распознаёт ключевое слово и следующую команду без отправки аудио в облако. При первом запуске скачивается русская модель (~45 МБ). Пока функция включена, микрофон работает в фоне, а Android показывает постоянное уведомление. Остановка доступна здесь и в уведомлении."
+        )
+        wakePanel.addView(wakeWordInput)
+        wakePanel.addView(Button(this).apply {
+            text = "Сохранить ключевое слово"
+            setOnClickListener {
+                val keyword = wakeWordInput.text?.toString()?.trim().orEmpty()
+                if (keyword.length !in 2..40 || !keyword.matches(Regex("[\\p{L}][\\p{L}\\s-]*"))) {
+                    showMessage("Ключевое слово должно содержать 2–40 букв, пробелов или дефисов и начинаться с буквы.")
+                } else {
+                    getSharedPreferences(com.rimermike.virus.core.VoskWakeWordService.PREFERENCES, MODE_PRIVATE)
+                        .edit().putString(com.rimermike.virus.core.VoskWakeWordService.KEY_WAKE_WORD, keyword).apply()
+                    showMessage("Ключевое слово сохранено: «$keyword». Если прослушивание уже включено, перезапусти его.")
+                }
+            }
         })
+        wakePanel.addView(Button(this).apply {
+            text = "Включить активацию по слову"
+            setOnClickListener { requestWakeWordStart() }
+        })
+        wakePanel.addView(Button(this).apply {
+            text = "Остановить прослушивание"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, com.rimermike.virus.core.VoskWakeWordService::class.java))
+                showMessage("Фоновое прослушивание остановлено.")
+            }
+        })
+        chatPanel.addView(space(12))
+        chatPanel.addView(wakePanel)
         chatPanel.addView(Button(this).apply {
             text = "Составить план задачи"
             setOnClickListener {
@@ -799,6 +837,34 @@ class MainActivity : Activity() {
         refreshProviderStatus()
     }
 
+    private fun requestWakeWordStart() {
+        val missing = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            missing += Manifest.permission.RECORD_AUDIO
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            missing += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), REQUEST_WAKE_WORD_PERMISSIONS)
+        } else {
+            startWakeWordService()
+        }
+    }
+
+    private fun startWakeWordService() {
+        val serviceIntent = Intent(this, com.rimermike.virus.core.VoskWakeWordService::class.java)
+            .setAction(com.rimermike.virus.core.VoskWakeWordService.ACTION_START)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+            showMessage("VIRUS запускает локальный Vosk. При первом включении потребуется загрузить русскую модель около 45 МБ.")
+        } catch (error: Exception) {
+            showMessage("Не удалось запустить голосовую активацию: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
     private fun startVoiceInput(target: EditText) {
         voiceInputTarget = target
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -832,6 +898,14 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_WAKE_WORD_PERMISSIONS) {
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+                startWakeWordService()
+            } else {
+                showMessage("Для фоновой голосовой активации нужны разрешения на микрофон и уведомления.")
+            }
+            return
+        }
         if (requestCode == REQUEST_RECORD_AUDIO) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) launchVoiceRecognizer()
             else showMessage("Доступ к микрофону не предоставлен.")
