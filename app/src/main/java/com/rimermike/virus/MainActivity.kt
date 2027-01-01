@@ -91,6 +91,7 @@ class MainActivity : Activity() {
     private val strategyMemory by lazy { (application as VirusApplication).strategyMemory }
     private var activeCodeWorkshopProject: ProjectWorkspace? = null
     private var activeCodeWorkshopDocument: ProjectTextDocument? = null
+    private var codeWorkshopPanel: CodeWorkshopPanel? = null
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback, { text ->
         val app = application as VirusApplication
         ProjectAssistantContextProvider(app.projectWorkspaceStore, app.projectUnderstanding).contextFor(
@@ -193,6 +194,7 @@ class MainActivity : Activity() {
                     answer.text = "VIRUS подключается к ИИ…"
                     aiExecutor.execute {
                         var pendingApproval: PendingToolApproval? = null
+                        var pendingCodeProposal: Pair<String, String>? = null
                         val result = try {
                             val route = com.rimermike.virus.ai.DecisionEngine.classify(prompt)
                             if (route.mode == com.rimermike.virus.ai.DecisionMode.AUTONOMOUS_TASK) {
@@ -231,6 +233,7 @@ class MainActivity : Activity() {
                             } else {
                                 val reply = assistant.reply(prompt, toolRegistry)
                                 pendingApproval = reply.pendingToolApproval
+                                pendingCodeProposal = extractCodeProposal(reply.answer, activeCodeWorkshopDocument)
                                 val transcript = reply.conversation.joinToString("\n\n") { item ->
                                     (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content
                                 }
@@ -243,6 +246,9 @@ class MainActivity : Activity() {
                             answer.text = result
                             answer.post { historyScroll.fullScroll(View.FOCUS_DOWN) }
                             pendingApproval?.let { showChatToolApproval(it, answer) }
+                            pendingCodeProposal?.let { (path, content) ->
+                                codeWorkshopPanel?.offerAiProposal(path, content)
+                            }
                             isEnabled = true
                             text = "Отправить ИИ"
                         }
@@ -513,7 +519,7 @@ class MainActivity : Activity() {
         })
         content.addView(chatPanel)
         content.addView(space(14))
-        content.addView(CodeWorkshopPanel(
+        codeWorkshopPanel = CodeWorkshopPanel(
             this,
             onAddProject = {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -523,7 +529,8 @@ class MainActivity : Activity() {
                 activeCodeWorkshopProject = project
                 activeCodeWorkshopDocument = document
             }
-        ))
+        )
+        content.addView(codeWorkshopPanel)
         content.addView(space(14))
         val accessibilityPanel = panel(
             "Управление экраном",
@@ -1739,6 +1746,23 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             showMessage("Не удалось сохранить знание: ${error.message ?: error.javaClass.simpleName}")
         }
+    }
+
+    private fun extractCodeProposal(
+        answer: String,
+        activeDocument: ProjectTextDocument?
+    ): Pair<String, String>? {
+        val document = activeDocument ?: return null
+        val begin = ProjectAssistantContextProvider.FILE_PROPOSAL_BEGIN
+        val end = ProjectAssistantContextProvider.FILE_PROPOSAL_END
+        val start = answer.indexOf(begin)
+        if (start < 0) return null
+        val contentStart = start + begin.length
+        val finish = answer.indexOf(end, contentStart)
+        if (finish < 0) return null
+        val proposed = answer.substring(contentStart, finish).trim('\n', '\r')
+        if (proposed.isBlank() || proposed.length > 256 * 1024) return null
+        return document.relativePath to proposed
     }
 
     private fun promptCreateProjectWorkspace(uri: Uri, resultFlags: Int) {
