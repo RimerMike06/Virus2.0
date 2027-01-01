@@ -613,6 +613,56 @@ class MainActivity : Activity() {
             text = "Открыть встроенный терминал"
             setOnClickListener { startActivity(Intent(this@MainActivity, TerminalActivity::class.java)) }
         })
+        toolsPanel.addView(Button(this).apply {
+            text = "Прочитать структуру экрана"
+            setOnClickListener {
+                runConfirmedTool(
+                    "android.screen_tree",
+                    emptyMap(),
+                    "VIRUS прочитает доступные подписи и элементы текущего экрана. На экране могут быть личные данные."
+                )
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Сделать снимок экрана"
+            setOnClickListener {
+                runConfirmedTool(
+                    "android.screen_screenshot",
+                    emptyMap(),
+                    "VIRUS сделает снимок текущего экрана и сохранит его в приватный кэш приложения. Снимок может содержать личные данные; визуальный анализ ИИ пока не выполняется."
+                )
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Нажать элемент по тексту"
+            setOnClickListener {
+                showFileOperationFields("Нажатие на экране", listOf("Точный видимый текст элемента")) { values ->
+                    val text = values.firstOrNull().orEmpty()
+                    if (text.isNotBlank()) runConfirmedTool(
+                        "android.screen_tap",
+                        mapOf("text" to text),
+                        "VIRUS попробует нажать элемент «$text» на текущем экране."
+                    )
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Выполнить свайп"
+            setOnClickListener {
+                showFileOperationFields(
+                    "Параметры свайпа",
+                    listOf("x1 (пиксели)", "y1 (пиксели)", "x2 (пиксели)", "y2 (пиксели)", "Длительность, мс (100–1500)")
+                ) { values ->
+                    val keys = listOf("x1", "y1", "x2", "y2", "duration_ms")
+                    val args = keys.zip(values).toMap()
+                    runConfirmedTool(
+                        "android.screen_swipe",
+                        args,
+                        "VIRUS выполнит свайп от (${values.getOrNull(0)}, ${values.getOrNull(1)}) к (${values.getOrNull(2)}, ${values.getOrNull(3)})."
+                    )
+                }
+            }
+        })
         toolsPanel.addView(label(
             "Терминал использует ограниченный набор безопасных системных команд. Удаление, перезапись и произвольные shell-скрипты пока отключены. ADB/Shizuku и полноценная мастерская кода будут отдельными этапами.",
             12, secondaryText, false
@@ -635,6 +685,31 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshProviderStatus()
+    }
+
+    private fun runConfirmedTool(toolId: String, arguments: Map<String, String>, prompt: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Подтверждение действия")
+            .setMessage(prompt)
+            .setPositiveButton("Подтвердить") { _, _ ->
+                val approval = toolRegistry.approve(toolId, arguments)
+                if (approval == null) {
+                    showMessage("Не удалось получить одноразовое подтверждение.")
+                    return@setPositiveButton
+                }
+                aiExecutor.execute {
+                    val result = toolRegistry.execute(toolId, arguments, approval)
+                    runOnUiThread {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(if (result.success) "Результат VIRUS" else "Действие не выполнено")
+                            .setMessage(result.message)
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                    }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun showFileOperationFields(title: String, hints: List<String>, onSubmit: (List<String>) -> Unit) {
