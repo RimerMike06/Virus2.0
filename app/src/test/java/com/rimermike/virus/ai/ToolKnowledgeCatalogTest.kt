@@ -69,19 +69,35 @@ class ToolKnowledgeCatalogTest {
 
     @Test
     fun automaticExecutionAllowsOnlyReadOnlyArgumentsAndSafeRisk() {
-        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.battery", emptyMap(), ActionRisk.SAFE))
-        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.volume", mapOf("action" to "get"), ActionRisk.SAFE))
-        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.volume", mapOf("action" to "set", "level" to "50"), ActionRisk.SAFE))
-        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.file_delete", mapOf("uri" to "content://x"), ActionRisk.DESTRUCTIVE))
-        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.file_list", emptyMap(), ActionRisk.REQUIRES_CONFIRMATION))
-        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("network.wifi", mapOf("action" to "open"), ActionRisk.SAFE))
+        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.battery", emptyMap(), ActionRisk.SAFE, "Проверь заряд батареи"))
+        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("android.volume", mapOf("action" to "get"), ActionRisk.SAFE, "Какая сейчас громкость?"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.volume", mapOf("action" to "set", "level" to "50"), ActionRisk.SAFE, "Установи громкость 50%"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.file_delete", mapOf("uri" to "content://x"), ActionRisk.DESTRUCTIVE, "Удали файл"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.file_list", emptyMap(), ActionRisk.REQUIRES_CONFIRMATION, "Покажи список файлов"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("network.wifi", mapOf("action" to "open"), ActionRisk.SAFE, "Открой Wi-Fi"))
     }
 
     @Test
     fun terminalAllowsOnlySimpleReadOnlyCommands() {
-        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "pwd"), ActionRisk.SAFE))
-        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "ls -la"), ActionRisk.SAFE))
-        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "rm -rf ."), ActionRisk.SAFE))
-        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "pwd; rm -rf ."), ActionRisk.SAFE))
+        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "pwd"), ActionRisk.SAFE, "Выполни команду pwd в терминале"))
+        assertTrue(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "ls -la"), ActionRisk.SAFE, "Запусти ls -la в терминале"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "rm -rf ."), ActionRisk.SAFE, "Выполни команду rm -rf . в терминале"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "pwd; rm -rf ."), ActionRisk.SAFE, "Выполни команду pwd; rm -rf . в терминале"))
     }
+    @Test
+    fun privateReadToolsRequireExplicitUserIntent() {
+        assertTrue(ToolKnowledgeCatalog.mayAutoExecute(
+            "android.clipboard_read", emptyMap(), ActionRisk.SAFE, "Прочитай буфер обмена"
+        ))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute(
+            "android.clipboard_read", emptyMap(), ActionRisk.SAFE, "Привет, как дела?"
+        ))
+        assertTrue(ToolKnowledgeCatalog.mayAutoExecute(
+            "android.file_read", emptyMap(), ActionRisk.SAFE, "Прочитай выбранный файл"
+        ))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute(
+            "android.file_read", emptyMap(), ActionRisk.SAFE, "Составь план на завтра"
+        ))
+    }
+
 }
