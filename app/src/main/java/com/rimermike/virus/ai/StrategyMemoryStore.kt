@@ -34,7 +34,8 @@ class StrategyMemoryStore(
     private val maxEntries: Int = 150,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
-    private val preferences = context.applicationContext
+    private val preferencesContext = context.applicationContext
+    private val preferences = preferencesContext
         .getSharedPreferences("virus_strategy_memory", Context.MODE_PRIVATE)
     private val encryption = ApiCredentialStore(context.applicationContext)
 
@@ -104,18 +105,29 @@ class StrategyMemoryStore(
             .take(limit.coerceAtLeast(0))
             .map { it.first }
             .toList()
-        if (entries.isEmpty()) return ""
+        val diagnostics = ErrorAnalysisStore(preferencesContext).diagnosticSummary()
+        if (entries.isEmpty() && diagnostics.recurringPatterns.isEmpty()) return ""
         return buildString {
-            append("История ранее выбранных стратегий VIRUS (это наблюдения об исполнении, не доказательство достижения цели):")
-            entries.forEach { entry ->
-                append("\n- Цель: ").append(entry.goal)
-                append("\n  Стратегия: ").append(entry.strategy)
-                append("\n  Итог исполнения: ").append(entry.outcome.name)
-                if (entry.outcomeDetails.isNotBlank()) append(" — ").append(entry.outcomeDetails)
-                append("\n  Обоснование: ").append(entry.rationale)
-                if (entry.alternatives.isNotEmpty()) append("\n  Альтернативы: ").append(entry.alternatives.joinToString("; "))
+            if (entries.isNotEmpty()) {
+                append("История ранее выбранных стратегий VIRUS (это наблюдения об исполнении, не доказательство достижения цели):")
+                entries.forEach { entry ->
+                    append("\n- Цель: ").append(entry.goal)
+                    append("\n  Стратегия: ").append(entry.strategy)
+                    append("\n  Итог исполнения: ").append(entry.outcome.name)
+                    if (entry.outcomeDetails.isNotBlank()) append(" — ").append(entry.outcomeDetails)
+                    append("\n  Обоснование: ").append(entry.rationale)
+                    if (entry.alternatives.isNotEmpty()) append("\n  Альтернативы: ").append(entry.alternatives.joinToString("; "))
+                }
+                append("\nИспользуй историю только как дополнительный опыт. Не объявляй стратегию успешной без проверки конечного критерия.")
             }
-            append("\nИспользуй историю только как дополнительный опыт. Не объявляй стратегию успешной без проверки конечного критерия.")
+            if (diagnostics.recurringPatterns.isNotEmpty()) {
+                append("\nНаблюдаемые повторяющиеся сбои (диагностические подсказки, не подтверждённые причины):")
+                diagnostics.recurringPatterns.forEach { pattern ->
+                    append("\n- ").append(pattern.stage.name).append("/").append(pattern.kind.name)
+                    append(": ").append(pattern.occurrences).append(" наблюдений. Рекомендация: ").append(pattern.recommendation)
+                }
+                append("\nНе трактуй эти подсказки как доказанный root cause; проверь условия текущей задачи независимо.")
+            }
         }
     }
 
