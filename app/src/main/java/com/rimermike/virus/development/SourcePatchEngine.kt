@@ -225,12 +225,17 @@ class SourcePatchEngine(
             latest.content == preview.currentContent) {
             "Файл изменился после подтверждения восстановления. Запись отменена."
         }
-        val restored = provider.writeText(
+        provider.writeText(
             workspace = workspace,
             relativePath = preview.relativePath,
             content = preview.originalContent,
             expectedRevision = preview.expectedCurrentRevision
         )
+        // Keep the recovery snapshot unless a fresh read confirms the exact original bytes.
+        val restored = provider.readText(workspace, preview.relativePath, maxDocumentBytes)
+        require(restored.content == preview.originalContent) {
+            "Поставщик не подтвердил восстановленное содержимое. Резервный снимок сохранён."
+        }
         val removed = runCatching { snapshotStore.remove(workspace.id, preview.snapshotId) }.getOrDefault(false)
         return ProjectPatchRestoreResult(restored, removed)
     }
