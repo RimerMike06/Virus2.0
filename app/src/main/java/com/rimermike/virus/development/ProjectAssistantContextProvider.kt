@@ -98,7 +98,7 @@ class ProjectAssistantContextProvider(
         private const val MAX_ACTIVE_FILE_CHARS = 32_000
         private const val MAX_INDEX_CHARS = 12_000
         const val FILE_PROPOSAL_BEGIN = "<<<VIRUS_FILE_PROPOSAL_BEGIN>>>"
-        const val BATCH_PROPOSAL_BEGIN = "<<<VIRUS_BATCH_PROPOSAL_BEGIN>>> "
+        const val BATCH_PROPOSAL_BEGIN = "<<<VIRUS_BATCH_PROPOSAL_BEGIN>>>"
         const val BATCH_PROPOSAL_END = "<<<VIRUS_BATCH_PROPOSAL_END>>>"
         const val FILE_PROPOSAL_END = "<<<VIRUS_FILE_PROPOSAL_END>>>"
         private val BATCH_EDIT_INTENT = Regex("(?iu)(нескольк|всех файлах|по всему проекту|по проекту|согласованно|между файлами|многофайлов|рефакторинг проекта|обнови проект|измени проект)")
