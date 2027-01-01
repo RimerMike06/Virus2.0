@@ -81,8 +81,8 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val learningMemory by lazy { (application as VirusApplication).learningMemory }
     private val learningFeedback by lazy { (application as VirusApplication).learningFeedback }
-    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory) }
-    private val taskPlanner by lazy { TaskPlanner(providerClient, learningMemory) }
+    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback) }
+    private val taskPlanner by lazy { TaskPlanner(providerClient, learningMemory, learningFeedback) }
     private val skillStore by lazy { SkillStore(applicationContext) }
     private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
     override fun onCreate(savedInstanceState: Bundle?) {
