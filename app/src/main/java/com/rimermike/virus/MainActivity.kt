@@ -303,8 +303,10 @@ class MainActivity : Activity() {
         toolsPanel.addView(Button(this).apply {
             text = "Показать содержимое рабочей папки"
             setOnClickListener {
-                val result = toolRegistry.execute("android.file_list", emptyMap())
-                showMessage(result.message)
+                showFileOperationFields("Содержимое папки", listOf("Относительный путь (пусто — корень)")) { values ->
+                    val result = toolRegistry.execute("android.file_list", mapOf("path" to values[0]))
+                    showMessage(result.message)
+                }
             }
         })
         toolsPanel.addView(Button(this).apply {
