@@ -24,6 +24,7 @@ import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AndroidToolPack
 import com.rimermike.virus.core.AndroidManagementToolPack
+import com.rimermike.virus.core.AndroidAppManagementToolPack
 import com.rimermike.virus.core.AndroidFileToolPack
 import com.rimermike.virus.core.AndroidSelectedFileTool
 import com.rimermike.virus.core.AndroidNetworkToolPack
@@ -38,6 +39,7 @@ class MainActivity : Activity() {
         private const val REQUEST_CREATE_FILE = 4103
         private const val REQUEST_DELETE_FILE = 4104
         private const val REQUEST_SELECT_FILE_TREE = 4105
+        private const val REQUEST_INSTALL_APK = 4106
     }
     private var pendingTextToSave: String? = null
     private val pageColor = Color.rgb(13, 18, 28)
@@ -54,6 +56,7 @@ class MainActivity : Activity() {
         register(AndroidDiagnosticsTool(applicationContext))
         AndroidToolPack.registerInto(this, applicationContext)
         AndroidManagementToolPack.registerInto(this, applicationContext)
+        AndroidAppManagementToolPack.registerInto(this, applicationContext)
         AndroidDeviceControlToolPack.registerInto(this, applicationContext)
         AndroidFileToolPack.registerInto(this, applicationContext)
         AndroidNetworkToolPack.registerInto(this, applicationContext)
@@ -294,6 +297,49 @@ class MainActivity : Activity() {
             }
         })
         toolsPanel.addView(Button(this).apply {
+            text = "Сведения об установленном приложении"
+            setOnClickListener {
+                showFileOperationFields("Информация о приложении", listOf("Название или package name")) { values ->
+                    val result = toolRegistry.execute("android.app_info", mapOf("app" to values[0]))
+                    showMessage(result.message)
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Открыть разрешения приложения"
+            setOnClickListener {
+                showFileOperationFields("Настройки приложения", listOf("Название или package name")) { values ->
+                    val result = toolRegistry.execute("android.app_details", mapOf("app" to values[0]))
+                    showMessage(result.message)
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Удалить приложение"
+            setOnClickListener {
+                showFileOperationFields("Удаление приложения", listOf("Название или package name")) { values ->
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Передать запрос Android?")
+                        .setMessage("VIRUS откроет системное окно удаления выбранного приложения. Само удаление произойдёт только после подтверждения в Android.")
+                        .setPositiveButton("Продолжить") { _, _ ->
+                            val result = toolRegistry.execute("android.app_uninstall", mapOf("app" to values[0]))
+                            showMessage(result.message)
+                        }
+                        .setNegativeButton("Отмена", null).show()
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Установить APK-файл"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/vnd.android.package-archive"
+                }
+                startActivityForResult(intent, REQUEST_INSTALL_APK)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
             text = "Выбрать рабочую папку файлового менеджера"
             setOnClickListener {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -456,6 +502,12 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform document picker result for broad API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_INSTALL_APK && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val result = toolRegistry.execute("android.app_install", mapOf("uri" to uri.toString()))
+            showMessage(result.message)
+            return
+        }
         if (requestCode == REQUEST_SELECT_FILE_TREE && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             AndroidFileManagerToolPack.rememberTree(this, uri, data?.flags ?: 0)
