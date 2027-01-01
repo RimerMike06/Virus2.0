@@ -117,7 +117,8 @@ object TaskPlanParser {
 class TaskPlanner(
     private val provider: AiProviderClient,
     private val learningMemory: LearningMemoryStore? = null,
-    private val learningFeedback: LearningFeedbackStore? = null
+    private val learningFeedback: LearningFeedbackStore? = null,
+    private val strategyMemory: StrategyMemoryStore? = null
 ) {
     /**
      * Produces a replacement for the failed and not-yet-run tail only.
@@ -147,7 +148,7 @@ alternativesConsidered (минимум две), successCriteria, steps и cautio
 От 1 до 6 конкретных шагов. Не утверждай, что что-либо уже выполнено.
 """.trimIndent()
         val response = provider.sendConversation(
-            listOf("Ты — механизм безопасного перепланирования VIRUS. Не выполняй инструменты.", learningMemory?.renderForPrompt(task.goal + " " + failedTail).orEmpty(), learningFeedback?.renderForPrompt().orEmpty()).filter { it.isNotBlank() }.joinToString("\n\n"),
+            listOf("Ты — механизм безопасного перепланирования VIRUS. Не выполняй инструменты.", learningMemory?.renderForPrompt(task.goal + " " + failedTail).orEmpty(), learningFeedback?.renderForPrompt().orEmpty(), strategyMemory?.renderForPrompt(task.goal + " " + failedTail).orEmpty()).filter { it.isNotBlank() }.joinToString("\n\n"),
             listOf(ChatMessage("user", prompt)),
             jsonMode = true
         )
@@ -177,7 +178,7 @@ chosenStrategy, strategyRationale и alternativesConsidered обязательн
 Если требуются недоступные инструменты, явно укажи это в cautions.
 Любое удаление или необратимое действие обозначь как требующее отдельного явного подтверждения пользователя.
 """.trimIndent()
-        val systemContext = listOf(instructions, learningMemory?.renderForPrompt(normalized).orEmpty(), learningFeedback?.renderForPrompt().orEmpty())
+        val systemContext = listOf(instructions, learningMemory?.renderForPrompt(normalized).orEmpty(), learningFeedback?.renderForPrompt().orEmpty(), strategyMemory?.renderForPrompt(normalized).orEmpty())
             .filter { it.isNotBlank() }.joinToString("\n\n")
         val response = provider.sendConversation(systemContext, listOf(ChatMessage("user", normalized)), jsonMode = true)
         if (response.startsWith("Сначала настрой ИИ-провайдера") ||
