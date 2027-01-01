@@ -42,7 +42,7 @@ class VirusApplication : Application() {
             AndroidDeviceControlToolPack.registerInto(this, applicationContext)
             AndroidFileToolPack.registerInto(this, applicationContext)
             AndroidNetworkToolPack.registerInto(this, applicationContext)
-            AndroidScreenToolPack.registerInto(this, applicationContext)
+            AndroidScreenToolPack.registerInto(this, applicationContext, provider)
             register(TerminalAssistantTool(filesDir))
         }
     }
