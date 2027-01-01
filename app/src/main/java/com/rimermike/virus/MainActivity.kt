@@ -57,19 +57,7 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
-    private val toolRegistry by lazy { AssistantToolRegistry().apply {
-        register(AndroidDiagnosticsTool(applicationContext))
-        AndroidToolPack.registerInto(this, applicationContext)
-        AndroidManagementToolPack.registerInto(this, applicationContext)
-        AndroidAppManagementToolPack.registerInto(this, applicationContext)
-        register(AndroidNotificationTool(applicationContext))
-        register(AndroidDoNotDisturbTool(applicationContext))
-        AndroidDeviceControlToolPack.registerInto(this, applicationContext)
-        AndroidFileToolPack.registerInto(this, applicationContext)
-        AndroidNetworkToolPack.registerInto(this, applicationContext)
-        register(TerminalAssistantTool(filesDir))
-    } }
-
+    private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = pageColor
