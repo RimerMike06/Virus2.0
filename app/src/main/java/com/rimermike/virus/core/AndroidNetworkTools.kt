@@ -189,6 +189,10 @@ class AndroidUploadTool(context: Context) : AssistantTool {
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Загрузка файла отменена: требуется отдельное подтверждение.")
+        val allowedKeys = setOf("url", "__virus_resource_uri", "__virus_resource_name", "__virus_resource_size", "__virus_resource_sha256")
+        if (arguments.keys.any { it !in allowedKeys }) {
+            return ToolExecutionResult(false, "Переданы неизвестные параметры загрузки файла.")
+        }
         return try {
             val endpoint = SafeNetwork.validateHttps(arguments["url"] ?: error("Не указан URL."))
             val rawUri = arguments["__virus_resource_uri"] ?: error("Не зафиксирован файл для подтверждения. Повтори запрос.")
