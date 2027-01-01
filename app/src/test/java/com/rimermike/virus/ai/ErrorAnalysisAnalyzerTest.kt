@@ -21,19 +21,34 @@ class ErrorAnalysisAnalyzerTest {
     }
 
     @Test
-    fun explicitVerifiedCauseIsPreserved() {
+    fun verifiedCauseUsesItsOwnEvidenceForClassification() {
         val entry = ErrorAnalysisEntry(
             taskId = "task-2",
-            stage = ErrorStage.TOOL_EXECUTION,
-            kind = ErrorKind.TOOL_REPORTED_FAILURE,
-            evidence = "operation failed",
-            cause = "Permission denied",
+            stage = ErrorStage.WORKER_ORCHESTRATION,
+            kind = ErrorKind.EXECUTOR_EXCEPTION,
+            evidence = "worker failed",
+            cause = "HTTP timeout while contacting provider",
             causeVerified = true
         )
         val hypothesis = ErrorAnalysisAnalyzer.classify(entry)
         assertTrue(hypothesis.verified)
+        assertEquals(ErrorCauseCategory.NETWORK_OR_PROVIDER, hypothesis.category)
         assertEquals(100, hypothesis.confidence)
-        assertEquals("Permission denied", hypothesis.rationale)
+        assertEquals("HTTP timeout while contacting provider", hypothesis.rationale)
+    }
+
+    @Test
+    fun permissionAndNetworkEvidenceAreClassifiedSeparately() {
+        val permission = ErrorAnalysisAnalyzer.classify(
+            ErrorAnalysisEntry("p", "task-p", ErrorStage.TOOL_EXECUTION, ErrorKind.TOOL_REPORTED_FAILURE, "SecurityException: permission denied")
+        )
+        val network = ErrorAnalysisAnalyzer.classify(
+            ErrorAnalysisEntry("n", "task-n", ErrorStage.WORKER_ORCHESTRATION, ErrorKind.EXECUTOR_EXCEPTION, "HTTP timeout")
+        )
+        assertEquals(ErrorCauseCategory.TOOL_OR_PERMISSION, permission.category)
+        assertEquals(ErrorCauseCategory.NETWORK_OR_PROVIDER, network.category)
+        assertFalse(permission.verified)
+        assertFalse(network.verified)
     }
 
     @Test
