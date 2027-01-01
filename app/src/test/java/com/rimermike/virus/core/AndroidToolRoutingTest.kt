@@ -288,4 +288,35 @@ class AndroidToolRoutingTest {
         assertEquals("Telegram", received?.get("app"))
     }
 
+
+    @Test fun notificationStatusRequestRoutesToNotificationTool() {
+        var received: Map<String, String>? = null
+        val notifications = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.notifications", "notifications", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "notification-status")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(notifications) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Проверь уведомления VIRUS.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("get", received?.get("action"))
+    }
+
+    @Test fun dndModeRequestPreservesSelectedFilter() {
+        var received: Map<String, String>? = null
+        val dnd = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.dnd", "do not disturb", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "dnd-updated")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(dnd) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Включи режим только будильники.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("alarms", received?.get("mode"))
+    }
+
 }
