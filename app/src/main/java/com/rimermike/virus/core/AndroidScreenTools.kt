@@ -54,7 +54,8 @@ class AndroidScreenTapTool : AssistantTool {
         if (query.isBlank() || query.length > 160) return ToolExecutionResult(false, "Текст элемента должен содержать от 1 до 160 символов.")
         val service = VirusAccessibilityService.current()
             ?: return ToolExecutionResult(false, accessibilityUnavailable())
-        return ToolExecutionResult(true, service.tapText(query))
+        val result = service.tapText(query)
+        return ToolExecutionResult(result.first, result.second)
     }
 }
 
