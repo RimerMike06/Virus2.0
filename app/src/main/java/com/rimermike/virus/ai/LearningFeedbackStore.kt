@@ -1,6 +1,7 @@
 package com.rimermike.virus.ai
 
 import android.content.Context
+import com.rimermike.virus.security.ApiCredentialStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -23,6 +24,7 @@ class LearningFeedbackStore(
 ) {
     private val preferences = context.applicationContext
         .getSharedPreferences("virus_learning_feedback", Context.MODE_PRIVATE)
+    private val encryption = ApiCredentialStore(context.applicationContext)
 
     @Synchronized
     fun record(kind: LearningFeedbackKind, subject: String, details: String = ""): LearningFeedback {
@@ -45,7 +47,7 @@ class LearningFeedbackStore(
                 put("createdAtMillis", item.createdAtMillis)
             })
         }
-        preferences.edit().putString(KEY_ENTRIES, array.toString()).apply()
+        preferences.edit().putString(KEY_ENTRIES, ENCRYPTED_PREFIX + encryption.encryptLocalData(array.toString())).apply()
         return feedback
     }
 
@@ -67,7 +69,14 @@ class LearningFeedbackStore(
     }
 
     private fun load(): List<LearningFeedback> {
-        val raw = preferences.getString(KEY_ENTRIES, null) ?: return emptyList()
+        val stored = preferences.getString(KEY_ENTRIES, null) ?: return emptyList()
+        val raw = try {
+            if (stored.startsWith(ENCRYPTED_PREFIX)) encryption.decryptLocalData(stored.removePrefix(ENCRYPTED_PREFIX))
+            else {
+                preferences.edit().putString(KEY_ENTRIES, ENCRYPTED_PREFIX + encryption.encryptLocalData(stored)).apply()
+                stored
+            }
+        } catch (_: Exception) { return emptyList() }
         return try {
             val array = JSONArray(raw)
             buildList {
@@ -92,5 +101,6 @@ class LearningFeedbackStore(
 
     companion object {
         private const val KEY_ENTRIES = "entries"
+        private const val ENCRYPTED_PREFIX = "keystore:v1:"
     }
 }
