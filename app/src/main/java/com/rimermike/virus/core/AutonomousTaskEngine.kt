@@ -36,6 +36,14 @@ fun interface AutonomousStepExecutor {
     fun execute(task: AutonomousTask, step: AutonomousStep): StepExecutionResult
 }
 
+/**
+ * Checks or safely resumes a previously approved operation after process death.
+ * A null result means the tool cannot prove whether the side effect happened.
+ */
+fun interface AutonomousApprovalRecovery {
+    fun recover(task: AutonomousTask, step: AutonomousStep): StepExecutionResult?
+}
+
 /** Persistence boundary; Android storage and tests can provide different implementations. */
 interface AutonomousTaskStore {
     fun save(task: AutonomousTask)
@@ -63,7 +71,8 @@ class AutonomousTaskEngine(
     private val store: AutonomousTaskStore,
     private val executor: AutonomousStepExecutor,
     private val policy: AutonomousExecutionPolicy = AutonomousExecutionPolicy(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val approvalRecovery: AutonomousApprovalRecovery = AutonomousApprovalRecovery { _, _ -> null }
 ) {
     /** Persists a new task without executing it; background schedulers can enqueue its ID. */
     fun create(goal: String, successCriteria: String, steps: List<String>): AutonomousTask {
@@ -90,10 +99,18 @@ class AutonomousTaskEngine(
         run(create(goal, successCriteria, steps).id)
 
     /** Resume a saved task after app restart; completed/failed/cancelled tasks are not rerun. */
+    @Synchronized
     fun resume(taskId: String): AutonomousTask {
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
-        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL ||
-            task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) return task
+        if (task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) {
+            val step = task.steps.getOrNull(task.currentStep) ?: return task
+            // A tool may prove the action already happened or prove it did not and
+            // safely retry the same previously approved operation. Unknown stays paused.
+            val recovered = try { approvalRecovery.recover(task, step) } catch (_: Exception) { null }
+                ?: return task
+            return resolveApproval(taskId, approved = true, executionResult = recovered)
+        }
+        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) return task
         return run(taskId)
     }
 
