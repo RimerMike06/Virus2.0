@@ -93,7 +93,8 @@ class AndroidProjectPatchSnapshotStore(
             operationKind = json.optString("operationKind").takeIf { it.isNotBlank() } ?: "LEGACY",
             createdAtMillis = json.optLong("createdAtMillis", file.lastModified()),
             restoredAtMillis = json.optLong("restoredAtMillis").takeIf { it > 0L },
-            restoredRevision = json.optString("restoredRevision").takeIf { it.isNotBlank() }
+            restoredRevision = json.optString("restoredRevision").takeIf { it.isNotBlank() },
+            operationFileCount = json.optInt("operationFileCount", 1)
         )
         require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
             "Snapshot content exceeds the supported size."
@@ -134,6 +135,7 @@ class AndroidProjectPatchSnapshotStore(
             .put("createdAtMillis", snapshot.createdAtMillis)
             .put("restoredAtMillis", snapshot.restoredAtMillis ?: 0L)
             .put("restoredRevision", snapshot.restoredRevision ?: "")
+            .put("operationFileCount", snapshot.operationFileCount)
             .toString()
         val encrypted = encryption.encryptLocalData(payload)
         val target = fileFor(id)
