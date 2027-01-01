@@ -427,6 +427,20 @@ class CodeWorkshopPanel(
                     "Операция • " + date + " • " + if (snapshot.operationKind == "BATCH") "пакетное изменение" else if (snapshot.operationKind == "SINGLE") "изменение файла" else "старая резервная копия",
                     12, primary, true
                 ))
+                if (snapshot.operationKind == "BATCH") {
+                    val groupHasPendingFiles = ids.any { candidateId ->
+                        runCatching {
+                            app.projectPatchSnapshotStore.get(project.id, candidateId)?.let {
+                                it.operationId == snapshot.operationId && it.restoredAtMillis == null
+                            } == true
+                        }.getOrDefault(false)
+                    }
+                    if (groupHasPendingFiles) {
+                        content.addView(actionButton("Отменить всю пакетную операцию") {
+                            prepareBatchUndo(project, snapshot.operationId)
+                        })
+                    }
+                }
             }
             val current = runCatching {
                 app.projectWorkspaceProvider.readText(project, snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
@@ -490,6 +504,44 @@ class CodeWorkshopPanel(
             .show()
     }
 
+    private fun prepareBatchUndo(project: ProjectWorkspace, operationId: String) {
+        val preview = runCatching { app.batchPatchEngine.previewUndo(project, operationId) }.getOrElse {
+            showMessage("Общая отмена недоступна: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        val diff = buildString {
+            append("Файлов к восстановлению: ").append(preview.files.size).append("\n")
+            preview.files.forEachIndexed { index, item ->
+                append("\n").append(index + 1).append(". ").append(item.snapshot.relativePath).append("\n")
+                append(buildProposalPreview(item.currentContent, item.snapshot.originalContent)).append("\n")
+            }
+        }.let { if (it.length > 28_000) it.take(28_000) + "\n… общий diff усечён для отображения." else it }
+        AlertDialog.Builder(context)
+            .setTitle("Отменить пакетную операцию целиком?")
+            .setMessage(
+                diff + "\nПеред записью VIRUS повторно проверит ревизии всех файлов. " +
+                    "Если хотя бы один файл изменился, отмена будет остановлена до первой записи. " +
+                    "SAF не гарантирует атомарную запись: при системной ошибке часть файлов может успеть восстановиться."
+            )
+            .setPositiveButton("Отменить всю операцию") { _, _ ->
+                val result = runCatching {
+                    val approval = app.batchPatchEngine.approveUndo(preview, userConfirmed = true)
+                    app.batchPatchEngine.undo(project, preview, approval)
+                }
+                result.onSuccess { undoResult ->
+                    showMessage(undoResult.message)
+                    if (openedDocument?.relativePath in preview.files.map { it.snapshot.relativePath }) {
+                        openedDocument?.relativePath?.let { readDocument(project, it) }
+                    }
+                    showRecoveryCenter()
+                }.onFailure {
+                    showMessage("Общая отмена остановлена: " + (it.message ?: it.javaClass.simpleName))
+                    showRecoveryCenter()
+                }
+            }
+            .setNegativeButton("Не отменять", null)
+            .show()
+    }
     private fun prepareSnapshotRestore(project: ProjectWorkspace, snapshotId: String, path: String) {
         val preview = runCatching { app.sourcePatchEngine.prepareRestore(project, snapshotId) }.getOrElse {
             showMessage("Восстановление недоступно: " + (it.message ?: it.javaClass.simpleName))
