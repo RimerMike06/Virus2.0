@@ -93,44 +93,34 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {\n    compa
         }
         val selected = credentials.getSelectedProvider()
             ?: return "Сначала настрой ИИ-провайдера и сохрани API-ключ."
-        val order = providerOrder(selected)
-        if (order.isEmpty()) return "Нет сохранённого API-ключа или настроек провайдера."
-        val imageData = try {
-            Base64.getEncoder().encodeToString(imageFile.readBytes())
+        val key = try { credentials.get(selected) } catch (_: Exception) { null }
+            ?: return "Нет сохранённого API-ключа для выбранного провайдера."
+        val config = configFor(selected)
+            ?: return "Для выбранного провайдера не настроены endpoint или модель."
+        return try {
+            val imageData = Base64.getEncoder().encodeToString(imageFile.readBytes())
+            val content = JSONArray()
+                .put(JSONObject().put("type", "text").put("text", prompt))
+                .put(JSONObject().put("type", "image_url").put(
+                    "image_url",
+                    JSONObject().put("url", "data:image/png;base64,$imageData")
+                ))
+            val messages = JSONArray()
+                .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                .put(JSONObject().put("role", "user").put("content", content))
+            val payload = JSONObject()
+                .put("model", config.model)
+                .put("messages", messages)
+                .put("max_tokens", 1200)
+            val response = JSONObject(post(config, key, payload))
+                .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                .optString("content")
+            response.ifBlank { "Выбранный провайдер вернул пустой ответ при анализе изображения." }
+        } catch (error: ProviderException) {
+            "Выбранный провайдер не смог обработать изображение: ${error.message ?: "ошибка"}"
         } catch (error: Exception) {
-            return "Не удалось прочитать снимок: ${error.message ?: error.javaClass.simpleName}"
+            "Не удалось выполнить анализ изображения: ${error.message ?: error.javaClass.simpleName}"
         }
-        var lastError = "Ошибка подключения: ИИ-провайдер недоступен."
-        for (provider in order) {
-            val key = try { credentials.get(provider) } catch (_: Exception) { null } ?: continue
-            try {
-                val config = configFor(provider) ?: continue
-                val content = JSONArray()
-                    .put(JSONObject().put("type", "text").put("text", prompt))
-                    .put(JSONObject().put("type", "image_url").put(
-                        "image_url",
-                        JSONObject().put("url", "data:image/png;base64,$imageData")
-                    ))
-                val messages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", content))
-                val payload = JSONObject()
-                    .put("model", config.model)
-                    .put("messages", messages)
-                    .put("max_tokens", 1200)
-                val response = JSONObject(post(config, key, payload))
-                    .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-                    .optString("content")
-                if (response.isNotBlank()) return response
-                lastError = "Провайдер вернул пустой ответ при анализе изображения."
-            } catch (error: ProviderException) {
-                lastError = "Провайдер не смог обработать изображение: ${error.message ?: "ошибка"}"
-                if (!error.retryable) break
-            } catch (error: Exception) {
-                lastError = "Не удалось выполнить анализ изображения: ${error.message ?: error.javaClass.simpleName}"
-            }
-        }
-        return lastError
     }
 
     private fun providerOrder(selected: String): List<String> =
