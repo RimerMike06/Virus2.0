@@ -176,14 +176,15 @@ The initial Stage 1 foundation is now present in the repository:
 - Project workspace domain contracts and path validation.
 - Keystore-encrypted project metadata storage.
 - Android Storage Access Framework tree provider for bounded directory listing and UTF-8 source-file reading/writing.
-- Project registration and root-directory browsing entry points in the Android tools UI.
-- Workspace services exposed from `VirusApplication`.
+- Project registration and project-analysis entry points in the Android tools UI.
+- Workspace services and the bounded project-understanding service exposed from `VirusApplication`.
+- A rebuildable scanner that detects common project types and source languages, skips generated/dependency directories, and selects bounded source context.
 
-This is a foundation, not a complete project editor. Project indexing, project-type detection, structured patching, and revision-aware change previews remain future work. Android SAF providers do not offer a portable atomic compare-and-swap for file writes; the current provider checks the revision immediately before writing and treats post-open failures as ambiguous.
+This is a foundation, not a complete project editor. Stage 2 now includes bounded project-tree inspection, basic project-type/language detection, and selection of a limited set of source documents for context. Persistent symbol/import indexing, direct assistant-context integration, structured patching, and revision-aware change previews remain future work. Android SAF providers do not offer a portable atomic compare-and-swap for file writes; the current provider checks the revision immediately before writing and treats post-open failures as ambiguous.
 
 ## Staged implementation
 
-### Stage 1 — Architecture and workspace foundation
+### Stage 1 — Architecture and workspace foundation (implemented; not build-verified)
 
 - Define project, file, revision, capability, execution, diagnostic, and artifact contracts.
 - Add a dedicated project workspace boundary and safe path handling.
