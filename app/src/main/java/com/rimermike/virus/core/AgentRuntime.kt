@@ -2,7 +2,6 @@ package com.rimermike.virus.core
 
 import java.util.Locale
 
-/** Unified request router for explicitly requested read-only Android diagnostics and terminal commands. */
 enum class AgentMode { UNIFIED }
 enum class AgentStage { RECEIVED, TOOL_EXECUTED, TOOL_REJECTED, NO_TOOL_REQUEST }
 
@@ -12,36 +11,49 @@ data class AgentRunResult(
     val output: String? = null
 )
 
+/** Conservative router for explicit diagnostics, app management, settings and terminal requests. */
 class AgentRuntime(private val tools: AssistantToolRegistry) {
     fun handleExplicitRequest(userText: String): AgentRunResult {
-        val terminalCommand = extractTerminalCommand(userText)
-        if (terminalCommand != null) {
-            val result = tools.execute("terminal.read_only", mapOf("command" to terminalCommand))
-            return AgentRunResult(
-                if (result.success) AgentStage.TOOL_EXECUTED else AgentStage.TOOL_REJECTED,
-                "terminal.read_only",
-                result.message
-            )
+        val normalized = userText.trim()
+        val lower = normalized.lowercase(Locale.ROOT)
+        val terminalCommand = extractTerminalCommand(normalized)
+        if (terminalCommand != null) return runOne("terminal.read_only", mapOf("command" to terminalCommand))
+
+        val requested = linkedMapOf<String, Map<String, String>>()
+        if (listOf("список приложений", "какие приложения установлены", "покажи приложения", "перечень приложений").any(lower::contains)) {
+            requested["android.app_list"] = emptyMap()
         }
 
-        val requestedTools = resolveAndroidDiagnostics(userText)
-        if (requestedTools.isEmpty()) return AgentRunResult(AgentStage.NO_TOOL_REQUEST)
+        val launchTarget = extractTarget(normalized, lower, listOf("открой приложение ", "запусти приложение ", "открой программу ", "запусти программу "))
+        if (launchTarget != null) requested["android.app_launch"] = mapOf("app" to launchTarget)
 
-        val results = requestedTools.map { id -> id to tools.execute(id, emptyMap()) }
+        val settingsTarget = extractTarget(normalized, lower, listOf("открой настройки ", "перейди в настройки ", "открой раздел настроек "))
+        if (settingsTarget != null) requested["android.settings"] = mapOf("section" to settingsTarget)
+
+        resolveAndroidDiagnostics(lower).forEach { requested[it] = emptyMap() }
+        if (requested.isEmpty()) return AgentRunResult(AgentStage.NO_TOOL_REQUEST)
+
+        val results = requested.map { (id, args) -> id to tools.execute(id, args) }
         val success = results.all { it.second.success }
-        val output = results.joinToString("\n\n") { (id, result) ->
-            "[$id] " + result.message
-        }
         return AgentRunResult(
             if (success) AgentStage.TOOL_EXECUTED else AgentStage.TOOL_REJECTED,
-            requestedTools.joinToString(","),
-            output
+            requested.keys.joinToString(","),
+            results.joinToString("\n\n") { (id, result) -> "[$id] ${result.message}" }
         )
     }
 
-    /** Conservative phrase matching: only clearly diagnostic read requests trigger tools. */
-    private fun resolveAndroidDiagnostics(text: String): List<String> {
-        val value = text.lowercase(Locale.ROOT)
+    private fun runOne(id: String, args: Map<String, String>): AgentRunResult {
+        val result = tools.execute(id, args)
+        return AgentRunResult(if (result.success) AgentStage.TOOL_EXECUTED else AgentStage.TOOL_REJECTED, id, result.message)
+    }
+
+    private fun extractTarget(original: String, lower: String, prefixes: List<String>): String? {
+        val prefix = prefixes.firstOrNull(lower::startsWith) ?: return null
+        return original.substring(prefix.length).trim().trimEnd('.', '!', '?', ' ')
+            .takeIf { it.isNotBlank() && it.length <= 100 }
+    }
+
+    private fun resolveAndroidDiagnostics(value: String): List<String> {
         val ids = linkedSetOf<String>()
         if (listOf("батаре", "заряд", "аккумулятор").any(value::contains)) ids += "android.battery"
         if (listOf("оперативн", "озу", "ram", "памят").any(value::contains)) ids += "android.memory"
@@ -55,10 +67,9 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
     }
 
     private fun extractTerminalCommand(text: String): String? {
-        val normalized = text.trim()
-        val lower = normalized.lowercase(Locale.ROOT)
+        val lower = text.lowercase(Locale.ROOT)
         val prefixes = listOf("выполни команду в терминале:", "выполни команду:", "терминал:")
-        val prefix = prefixes.firstOrNull { lower.startsWith(it) } ?: return null
-        return normalized.substring(prefix.length).trim().takeIf { it.isNotEmpty() }
+        val prefix = prefixes.firstOrNull(lower::startsWith) ?: return null
+        return text.substring(prefix.length).trim().takeIf { it.isNotEmpty() }
     }
 }
