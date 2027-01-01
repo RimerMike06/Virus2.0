@@ -15,7 +15,7 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
     fun send(prompt: String): String =
         sendConversation("Ты — полезный ИИ-ассистент. Отвечай ясно и точно.", listOf(ChatMessage("user", prompt)))
 
-    fun sendConversation(systemPrompt: String, messages: List<ChatMessage>): String {
+    fun sendConversation(systemPrompt: String, messages: List<ChatMessage>, jsonMode: Boolean = false): String {
         if (messages.isEmpty()) return "Сообщение пустое."
         val selected = credentials.getSelectedProvider()
             ?: return "Сначала настрой ИИ-провайдера и сохрани API-ключ."
@@ -27,7 +27,7 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
         for (provider in order) {
             val key = try { credentials.get(provider) } catch (_: Exception) { null } ?: continue
             try {
-                return request(configFor(provider)!!, key, systemPrompt, messages)
+                return request(configFor(provider)!!, key, systemPrompt, messages, jsonMode)
             } catch (e: ProviderException) {
                 lastError = "Ошибка подключения: " + (e.message ?: "ошибка провайдера")
                 if (!e.retryable) break
@@ -54,7 +54,8 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
         config: ProviderConfig,
         key: String,
         systemPrompt: String,
-        messages: List<ChatMessage>
+        messages: List<ChatMessage>,
+        jsonMode: Boolean
     ): String {
         val connection = URL(config.endpoint).openConnection() as HttpURLConnection
         try {
@@ -74,6 +75,7 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
                 .put("model", config.model)
                 .put("messages", apiMessages)
                 .put("max_tokens", 1200)
+            if (jsonMode) payload.put("response_format", JSONObject().put("type", "json_object"))
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
