@@ -329,10 +329,15 @@ class AndroidToolRoutingTest {
                 return ToolExecutionResult(true, "wifi-status")
             }
         }
-        val registry = AssistantToolRegistry().apply { register(wifi) }
+        val network = FakeTool(AssistantToolDescriptor("android.network", "network state", ActionRisk.SAFE))
+        val registry = AssistantToolRegistry().apply {
+            register(wifi)
+            register(network)
+        }
         val result = AgentRuntime(registry).handleExplicitRequest("Проверь Wi-Fi.")
         assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
         assertEquals("get", received?.get("action"))
+        assertEquals(1, network.calls)
     }
 
 }
