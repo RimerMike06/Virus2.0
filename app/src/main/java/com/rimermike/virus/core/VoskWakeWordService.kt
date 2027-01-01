@@ -18,7 +18,6 @@ import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
 import org.vosk.android.SpeechService
 import com.rimermike.virus.MainActivity
-import com.rimermike.virus.R
 import com.rimermike.virus.VirusApplication
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -163,7 +162,7 @@ class VoskWakeWordService : Service(), RecognitionListener {
         ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val normalized = entry.name.replace('\\\\', '/')
+                val normalized = entry.name.replace('\\', '/')
                 val segments = normalized.split('/').filter { it.isNotBlank() }
                 require(segments.isNotEmpty() && segments.first() == MODEL_ARCHIVE_ROOT) {
                     "Неожиданная структура архива русской модели."
@@ -308,7 +307,11 @@ class VoskWakeWordService : Service(), RecognitionListener {
                 .setContentIntent(openIntent)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .addAction(Notification.Action.Builder(null, "Остановить", stopIntent).build())
+                .addAction(Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
+                    "Остановить",
+                    stopIntent
+                ).build())
                 .build()
         } else {
             @Suppress("DEPRECATION")
