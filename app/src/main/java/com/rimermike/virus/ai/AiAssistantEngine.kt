@@ -74,7 +74,7 @@ class AiAssistantEngine(
 разрешённого read-only режима, не пытайся его выполнить и объясни ограничение.
 """.trimIndent()
         val outcome = runToolConversation(
-            buildSystemPrompt(descriptors),
+            buildSystemPrompt(descriptors, step.instruction),
             listOf(ProviderMessage("user", prompt)),
             tools,
             ToolKnowledgeCatalog.providerDefinitions(descriptors)
