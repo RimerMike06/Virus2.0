@@ -136,6 +136,33 @@ private class AndroidSafWorkspace(context: Context) {
         }
         return pinnedTree
     }
+    /**
+     * Reconciles folder creation after a process interruption. The pinned workspace
+     * and parent must still match. An exact child folder means the operation applied;
+     * absence means the same previously approved operation can safely be retried.
+     */
+    fun recoverFolderCreate(arguments: Map<String, String>): ToolExecutionResult? = try {
+        val pinnedTree = verifyApprovalArguments(arguments, "folder_create")
+        val parentPath = arguments["parent"].orEmpty()
+        val requestedName = arguments["name"].orEmpty()
+        val parent = find(parentPath, pinnedTree)
+        val matches = children(parent, pinnedTree).filter { name(it).equals(requestedName, ignoreCase = true) }
+        when {
+            matches.size > 1 -> null
+            matches.size == 1 && isDirectory(matches.single()) ->
+                ToolExecutionResult(true, "Папка «${name(matches.single())}» уже создана. VIRUS проверил результат и не повторял действие.")
+            matches.isNotEmpty() -> null
+            else -> {
+                val created = createFolder(parentPath, requestedName, pinnedTree)
+                ToolExecutionResult(true, "Папка «${name(created)}» не была создана ранее; VIRUS безопасно повторил подтверждённое действие.")
+            }
+        }
+    } catch (_: Exception) {
+        // Missing permission, changed workspace, stale parent or provider errors
+        // are not evidence that the operation did not happen.
+        null
+    }
+
     fun createFolder(parentPath: String, folderName: String, tree: Uri? = root()): Uri {
         require(validName(folderName)) { "Недопустимое имя папки." }
         val parent = find(parentPath, tree)
@@ -260,6 +287,9 @@ class AndroidFileListTool(context: Context) : AssistantTool {
 class AndroidFolderCreateTool(context: Context) : AssistantTool {
     override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> =
         workspace.bindApprovalArguments(arguments, "folder_create")
+
+    override fun recoverInterruptedExecution(arguments: Map<String, String>): ToolExecutionResult? =
+        workspace.recoverFolderCreate(arguments)
 
     private val workspace = AndroidSafWorkspace(context)
     override val descriptor = AssistantToolDescriptor("android.folder_create", "Create a folder in the selected SAF workspace. Requires explicit confirmation.", ActionRisk.DESTRUCTIVE)
