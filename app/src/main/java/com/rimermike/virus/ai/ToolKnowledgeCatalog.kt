@@ -106,7 +106,7 @@ object ToolKnowledgeCatalog {
         val required: List<String>
         when (descriptor.id) {
             "android.device_info", "android.app_list", "android.clipboard_read",
-            "android.share_file", "android.battery", "android.memory", "android.storage",
+            "android.battery", "android.memory", "android.storage",
             "android.cpu", "android.thermal", "android.sensors", "android.network",
             "network.diagnostics" -> {
                 fields = emptyList(); required = emptyList()
