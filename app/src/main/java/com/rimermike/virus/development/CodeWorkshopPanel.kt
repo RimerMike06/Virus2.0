@@ -119,6 +119,7 @@ class CodeWorkshopPanel(
         body.addView(editorTitle)
         body.addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, dp(210)))
         body.addView(actionButton("Сохранить изменения") { saveDocument() })
+        body.addView(actionButton("Резервные копии и восстановление") { showRecoveryCenter() })
         body.addView(text(
             "Файлы открываются как текст. Сохранение проверяет ревизию, чтобы не перезаписать незамеченные внешние изменения.",
             11, secondary
@@ -387,6 +388,113 @@ class CodeWorkshopPanel(
         }
     }
 
+    /** Lists durable patch snapshots and only offers restore when the recorded applied revision is still current. */
+    private fun showRecoveryCenter() {
+        val project = selectedProject ?: run {
+            showMessage("Сначала выбери проект в Code Workshop.")
+            return
+        }
+        val ids = runCatching { app.projectPatchSnapshotStore.listIds(project.id) }.getOrElse {
+            showMessage("Не удалось прочитать резервные копии: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        val scroll = ScrollView(context)
+        val content = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        content.addView(text(
+            "Проект: " + project.name + "\nРезервные копии хранят исходное содержимое в зашифрованном виде. Восстановление доступно только при совпадении текущей ревизии с ревизией, записанной после изменения.",
+            12, secondary
+        ))
+        if (ids.isEmpty()) {
+            content.addView(text("Сохранённых резервных копий нет.", 13, primary))
+        }
+        ids.forEach { id ->
+            val snapshot = runCatching { app.projectPatchSnapshotStore.get(project.id, id) }.getOrNull()
+            if (snapshot == null) {
+                content.addView(text("Снимок " + id + ": не удалось расшифровать или прочитать.", 12, secondary))
+                return@forEach
+            }
+            val current = runCatching {
+                app.projectWorkspaceProvider.readText(project, snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
+            }.getOrNull()
+            val state = when {
+                current == null -> "Файл недоступен. Автоматическое восстановление заблокировано."
+                current.content == snapshot.originalContent -> "Исходное содержимое уже на месте. Снимок можно удалить."
+                snapshot.appliedRevision == null -> "Результат записи не был зафиксирован. Состояние неоднозначно; автоматический откат запрещён."
+                current.revision == snapshot.appliedRevision -> "Ревизия совпадает. Можно безопасно подготовить восстановление."
+                else -> "После применения файл изменился. Конфликт; автоматическое восстановление запрещено."
+            }
+            val item = LinearLayout(context).apply {
+                orientation = VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            item.addView(text(snapshot.relativePath, 13, primary, true))
+            item.addView(text(state, 11, secondary))
+            item.addView(text("ID снимка: " + id.take(8) + " • Исходная ревизия: " + snapshot.originalRevision.take(16), 10, secondary))
+            when {
+                current != null && current.content == snapshot.originalContent -> {
+                    item.addView(actionButton("Удалить уже не нужный снимок") {
+                        val removed = runCatching { app.projectPatchSnapshotStore.remove(project.id, id) }.getOrDefault(false)
+                        showMessage(if (removed) "Снимок удалён. Файл не изменялся." else "Не удалось удалить снимок.")
+                        showRecoveryCenter()
+                    })
+                }
+                current != null && snapshot.appliedRevision != null && current.revision == snapshot.appliedRevision -> {
+                    item.addView(actionButton("Просмотреть и восстановить") {
+                        prepareSnapshotRestore(project, id, snapshot.relativePath)
+                    })
+                }
+                else -> {
+                    item.addView(actionButton("Показать сохранённый оригинал") {
+                        AlertDialog.Builder(context)
+                            .setTitle("Резервная копия • " + snapshot.relativePath)
+                            .setMessage(snapshot.originalContent.take(12_000) +
+                                if (snapshot.originalContent.length > 12_000) "\n… показана только часть текста." else "")
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                    })
+                }
+            }
+            content.addView(item)
+        }
+        scroll.addView(content)
+        AlertDialog.Builder(context)
+            .setTitle("Восстановление проекта")
+            .setView(scroll)
+            .setPositiveButton("Закрыть", null)
+            .show()
+    }
+
+    private fun prepareSnapshotRestore(project: ProjectWorkspace, snapshotId: String, path: String) {
+        val preview = runCatching { app.sourcePatchEngine.prepareRestore(project, snapshotId) }.getOrElse {
+            showMessage("Восстановление недоступно: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        val diff = buildProposalPreview(preview.currentContent, preview.originalContent)
+        AlertDialog.Builder(context)
+            .setTitle("Восстановить исходную версию?")
+            .setMessage("Файл: " + path + "\n\n" + diff +
+                "\nБудет заменена только эта версия файла. Если ревизия изменится до подтверждения, операция будет отменена.")
+            .setPositiveButton("Восстановить файл") { _, _ ->
+                val result = runCatching {
+                    val approval = app.sourcePatchEngine.approveRestore(preview, userConfirmed = true)
+                    app.sourcePatchEngine.restore(project, preview, approval)
+                }
+                result.onSuccess { restored ->
+                    val message = if (restored.snapshotRemoved) "Исходное содержимое восстановлено и снимок удалён."
+                        else "Содержимое восстановлено, но резервный снимок не удалось удалить."
+                    showMessage(message)
+                    if (openedDocument?.relativePath == path) readDocument(project, path)
+                    showRecoveryCenter()
+                }.onFailure {
+                    showMessage("Восстановление отменено: " + (it.message ?: it.javaClass.simpleName))
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
     private fun saveDocument() {
         val project = selectedProject ?: run {
             showMessage("Сначала выбери проект.")
