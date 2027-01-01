@@ -21,6 +21,8 @@ import com.rimermike.virus.core.AndroidNotificationTool
 import com.rimermike.virus.core.AndroidToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import com.rimermike.virus.core.AutonomousStepExecutor
+import com.rimermike.virus.core.AutonomousApprovalRecovery
+import com.rimermike.virus.core.StepExecutionResult
 import com.rimermike.virus.core.AutonomousTaskEngine
 import com.rimermike.virus.core.RoomAutonomousTaskStore
 import com.rimermike.virus.core.SharedPreferencesAutonomousTaskStore
@@ -63,6 +65,25 @@ class VirusApplication : Application() {
             store = taskStore,
             executor = AutonomousStepExecutor { task, step ->
                 taskAssistant.executeTaskStep(task, step, toolRegistry)
+            },
+            approvalRecovery = AutonomousApprovalRecovery { _, step ->
+                val proposal = runCatching { JSONObject(step.lastResult.orEmpty()) }.getOrNull()
+                if (proposal == null || !proposal.optBoolean("__virus_pending_tool_approval", false)) {
+                    null
+                } else {
+                    val toolId = proposal.optString("toolId")
+                    val jsonArgs = proposal.optJSONObject("arguments") ?: JSONObject()
+                    val arguments = linkedMapOf<String, String>()
+                    val keys = jsonArgs.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val value = jsonArgs.opt(key)
+                        if (value != null && value != JSONObject.NULL) arguments[key] = value.toString()
+                    }
+                    toolRegistry.recoverInterruptedExecution(toolId, arguments)?.let {
+                        StepExecutionResult(it.success, it.message)
+                    }
+                }
             }
         )
     }
@@ -168,7 +189,8 @@ class VirusApplication : Application() {
         // completed by WorkManager. Approval-waiting tasks remain paused.
         runCatching { taskStore.pending() }.getOrDefault(emptyList())
             .filter { it.status == com.rimermike.virus.core.AutonomousTaskStatus.QUEUED ||
-                it.status == com.rimermike.virus.core.AutonomousTaskStatus.RUNNING }
+                it.status == com.rimermike.virus.core.AutonomousTaskStatus.RUNNING ||
+                it.status == com.rimermike.virus.core.AutonomousTaskStatus.APPROVAL_EXECUTING }
             .forEach { task ->
                 runCatching { AutonomousTaskWorker.enqueue(this, task.id) }
             }
