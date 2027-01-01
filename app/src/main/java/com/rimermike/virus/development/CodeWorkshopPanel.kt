@@ -21,7 +21,8 @@ import com.rimermike.virus.VirusApplication
  */
 class CodeWorkshopPanel(
     context: Context,
-    private val onAddProject: () -> Unit
+    private val onAddProject: () -> Unit,
+    private val onActiveDocumentChanged: (ProjectWorkspace?, ProjectTextDocument?) -> Unit = { _, _ -> }
 ) : LinearLayout(context) {
 
     private val app = context.applicationContext as VirusApplication
@@ -74,6 +75,18 @@ class CodeWorkshopPanel(
         body.visibility = View.GONE
         addView(body)
         buildBody()
+        editor.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) { publishActiveDocument() }
+        })
+    }
+
+    private fun publishActiveDocument() {
+        val project = selectedProject
+        val document = openedDocument
+        onActiveDocumentChanged(project, if (project != null && document != null)
+            document.copy(content = editor.text?.toString().orEmpty()) else null)
     }
 
     private fun buildBody() {
@@ -138,6 +151,7 @@ class CodeWorkshopPanel(
                 currentDirectory = ""
                 openedDocument = null
                 editor.setText("")
+                publishActiveDocument()
                 refreshProjectSummary()
                 refreshEntries()
             }
@@ -202,6 +216,7 @@ class CodeWorkshopPanel(
         editorTitle.text = "Редактор • ${document.relativePath}"
         editor.setText(document.content)
         editor.setSelection(editor.text.length)
+        publishActiveDocument()
     }
 
     private fun hasUnsavedChanges(): Boolean =
@@ -232,6 +247,7 @@ class CodeWorkshopPanel(
                 }
                 result.onSuccess {
                     openedDocument = it
+                    publishActiveDocument()
                     showMessage("Файл сохранён. Ревизия обновлена.")
                 }.onFailure {
                     showMessage("Не удалось сохранить файл: ${it.message ?: it.javaClass.simpleName}. Перечитай файл перед повторной попыткой.")
