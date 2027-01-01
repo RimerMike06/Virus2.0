@@ -231,7 +231,7 @@ class SourcePatchEngine(
             content = preview.originalContent,
             expectedRevision = preview.expectedCurrentRevision
         )
-        val removed = snapshotStore.remove(workspace.id, preview.snapshotId)
+        val removed = runCatching { snapshotStore.remove(workspace.id, preview.snapshotId) }.getOrDefault(false)
         return ProjectPatchRestoreResult(restored, removed)
     }
 
