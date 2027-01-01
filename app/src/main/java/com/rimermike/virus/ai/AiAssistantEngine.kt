@@ -1,15 +1,22 @@
 package com.rimermike.virus.ai
 
 import com.rimermike.virus.core.AssistantToolRegistry
+import com.rimermike.virus.core.AutonomousTask
+import com.rimermike.virus.core.AutonomousStep
+import com.rimermike.virus.core.StepExecutionResult
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class AssistantReply(val answer: String, val conversation: List<ChatMessage>)
 
-/**
- * Coordinates provider-native function calling with the local tool registry.
- * Only explicitly allowlisted read-only tools are executable by the model.
- */
+private data class ToolConversationOutcome(
+    val answer: String,
+    val executedTools: Int = 0,
+    val failedTools: Int = 0,
+    val blockedTools: Int = 0
+)
+
+/** Provider gateway, tool execution and local conversation memory. */
 class AiAssistantEngine(
     private val provider: AiProviderClient,
     private val memory: ChatMemoryStore
@@ -21,14 +28,16 @@ class AiAssistantEngine(
         val previous = memory.load()
         val context = (previous + ChatMessage("user", text)).takeLast(MAX_CONTEXT_MESSAGES)
         val descriptors = tools?.descriptors().orEmpty()
-        val toolCatalog = if (descriptors.isEmpty()) "" else ToolKnowledgeCatalog.render(descriptors)
-        val systemPrompt = if (toolCatalog.isBlank()) VirusPersona.SYSTEM_PROMPT
-            else VirusPersona.SYSTEM_PROMPT + "\n\n" + toolCatalog
-
+        val systemPrompt = buildSystemPrompt(descriptors)
         val answer = if (tools == null || descriptors.isEmpty()) {
             provider.sendConversation(systemPrompt, context)
         } else {
-            runToolConversation(systemPrompt, context, tools, ToolKnowledgeCatalog.providerDefinitions(descriptors))
+            runToolConversation(
+                systemPrompt,
+                context.map { ProviderMessage(it.role, it.content) },
+                tools,
+                ToolKnowledgeCatalog.providerDefinitions(descriptors)
+            ).answer
         }
 
         if (isProviderError(answer)) return AssistantReply(answer, previous)
@@ -37,17 +46,70 @@ class AiAssistantEngine(
         return AssistantReply(answer, memory.load())
     }
 
+    /** Executes one planned task step; success requires at least one successful tool call. */
+    @Synchronized
+    fun executeTaskStep(
+        task: AutonomousTask,
+        step: AutonomousStep,
+        tools: AssistantToolRegistry
+    ): StepExecutionResult {
+        val descriptors = tools.descriptors()
+        val prompt = """
+Цель автономной задачи: ${task.goal}
+Критерий успеха всей задачи: ${task.successCriteria}
+Текущий шаг: ${step.instruction}
+
+Выполни только этот шаг. Используй инструменты VIRUS, если это возможно.
+Не переходи к следующим шагам и не утверждай выполнение без успешного результата инструмента.
+Если шаг требует изменения данных, внешней передачи, запуска UI или иного действия вне
+разрешённого read-only режима, не пытайся его выполнить и объясни ограничение.
+""".trimIndent()
+        val outcome = runToolConversation(
+            buildSystemPrompt(descriptors),
+            listOf(ProviderMessage("user", prompt)),
+            tools,
+            ToolKnowledgeCatalog.providerDefinitions(descriptors)
+        )
+        return when {
+            isProviderError(outcome.answer) ->
+                StepExecutionResult(false, outcome.answer, retryable = true)
+            outcome.executedTools > 0 && outcome.failedTools == 0 && outcome.blockedTools == 0 ->
+                StepExecutionResult(true, outcome.answer)
+            outcome.blockedTools > 0 ->
+                StepExecutionResult(false, "Шаг требует действия вне разрешённого автоматического режима. Нужен отдельный пользовательский сценарий подтверждения. ${outcome.answer}")
+            outcome.failedTools > 0 ->
+                StepExecutionResult(false, "Инструмент не смог выполнить шаг. ${outcome.answer}", retryable = false)
+            else ->
+                StepExecutionResult(false, "Не удалось подтвердить выполнение шага: модель не вызвала подходящий инструмент. ${outcome.answer}")
+        }
+    }
+
+    private fun buildSystemPrompt(descriptors: List<com.rimermike.virus.core.AssistantToolDescriptor>): String {
+        val catalog = if (descriptors.isEmpty()) "" else ToolKnowledgeCatalog.render(descriptors)
+        return if (catalog.isBlank()) VirusPersona.SYSTEM_PROMPT else VirusPersona.SYSTEM_PROMPT + "\n\n" + catalog
+    }
+
     private fun runToolConversation(
         systemPrompt: String,
-        context: List<ChatMessage>,
+        messages: List<ProviderMessage>,
         registry: AssistantToolRegistry,
         definitions: List<ProviderToolDefinition>
-    ): String {
-        val messages = context.map { ProviderMessage(it.role, it.content) }.toMutableList()
+    ): ToolConversationOutcome {
+        val conversation = messages.toMutableList()
+        var executed = 0
+        var failed = 0
+        var blocked = 0
         repeat(MAX_TOOL_ROUNDS) {
-            val response = provider.sendWithTools(systemPrompt, messages, definitions)
-            if (isProviderError(response.content) && response.toolCalls.isEmpty()) return response.content
-            if (response.toolCalls.isEmpty()) return response.content.ifBlank { "Модель вернула пустой ответ." }
+            val response = provider.sendWithTools(systemPrompt, conversation, definitions)
+            if (isProviderError(response.content) && response.toolCalls.isEmpty()) {
+                return ToolConversationOutcome(response.content, executed, failed, blocked)
+            }
+            if (response.toolCalls.isEmpty()) {
+                return ToolConversationOutcome(
+                    response.content.ifBlank { "Модель вернула пустой ответ." },
+                    executed, failed, blocked
+                )
+            }
 
             val assistantCalls = JSONArray()
             response.toolCalls.forEach { call ->
@@ -58,7 +120,7 @@ class AiAssistantEngine(
                         .put("name", call.functionName)
                         .put("arguments", call.arguments.toString())))
             }
-            messages += ProviderMessage(
+            conversation += ProviderMessage(
                 role = "assistant",
                 content = response.content.takeIf { it.isNotBlank() },
                 toolCalls = assistantCalls
@@ -69,26 +131,49 @@ class AiAssistantEngine(
                 val args = call.arguments.toStringMap()
                 val descriptor = toolId?.let { id -> registry.descriptors().firstOrNull { it.id == id } }
                 val result = when {
-                    call.id.isBlank() -> "Инструмент не запущен: провайдер не передал идентификатор вызова."
-                    !call.argumentsValid -> "Инструмент не запущен: параметры вызова имеют неверный JSON-формат."
-                    toolId == null || descriptor == null -> "Инструмент не запущен: неизвестное имя функции."
-                    !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk) ->
+                    call.id.isBlank() -> {
+                        blocked++
+                        "Инструмент не запущен: провайдер не передал идентификатор вызова."
+                    }
+                    !call.argumentsValid -> {
+                        blocked++
+                        "Инструмент не запущен: параметры вызова имеют неверный JSON-формат."
+                    }
+                    toolId == null || descriptor == null -> {
+                        blocked++
+                        "Инструмент не запущен: неизвестное имя функции."
+                    }
+                    !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk) -> {
+                        blocked++
                         "Инструмент $toolId не запускался. Автоматический режим пока разрешает только проверенные read-only операции; для остальных действий требуется отдельный пользовательский сценарий подтверждения."
+                    }
                     else -> registry.execute(toolId, args).let {
-                        if (it.success) "Успешно: ${it.message}" else "Ошибка: ${it.message}"
+                        if (it.success) {
+                            executed++
+                            "Успешно: ${it.message}"
+                        } else {
+                            failed++
+                            "Ошибка: ${it.message}"
+                        }
                     }
                 }
-                messages += ProviderMessage(
+                conversation += ProviderMessage(
                     role = "tool",
                     content = result.take(MAX_TOOL_RESULT_CHARS),
                     toolCallId = call.id
                 )
             }
             if (response.toolCalls.size > MAX_TOOL_CALLS_PER_ROUND) {
-                return "Остановил выполнение: модель запросила слишком много инструментов за один шаг. Последние результаты не запускались."
+                return ToolConversationOutcome(
+                    "Остановил выполнение: модель запросила слишком много инструментов за один шаг. Последние результаты не запускались.",
+                    executed, failed, blocked + response.toolCalls.size - MAX_TOOL_CALLS_PER_ROUND
+                )
             }
         }
-        return "Остановил последовательность вызовов инструментов после достижения лимита. Могу продолжить по отдельному запросу."
+        return ToolConversationOutcome(
+            "Остановил последовательность вызовов инструментов после достижения лимита.",
+            executed, failed, blocked
+        )
     }
 
     private fun JSONObject.toStringMap(): Map<String, String> {
