@@ -115,6 +115,45 @@ object TaskPlanParser {
 }
 
 class TaskPlanner(private val provider: AiProviderClient) {
+    /**
+     * Produces a replacement for the failed and not-yet-run tail only.
+     * Completed checkpoints are context, not instructions to execute again.
+     */
+    fun createRecoveryPlan(task: com.rimermike.virus.core.AutonomousTask): TaskPlan {
+        require(task.status == com.rimermike.virus.core.AutonomousTaskStatus.FAILED)
+        val completed = task.steps.take(task.currentStep)
+            .filter { it.status == com.rimermike.virus.core.AutonomousStepStatus.SUCCEEDED }
+            .joinToString("\n") { "- ${it.instruction}: ${it.lastResult.orEmpty()}" }
+        val failedTail = task.steps.drop(task.currentStep)
+            .joinToString("\n") { "- ${it.instruction}: ${it.lastResult.orEmpty()}" }
+        val prompt = """
+Цель исходной задачи: ${task.goal}
+Критерий успеха: ${task.successCriteria}
+Уже завершённые и сохранённые шаги (НЕ повторять):
+${completed.ifBlank { "Нет" }}
+Неудавшийся и оставшийся хвост старого плана:
+${failedTail.ifBlank { "Нет подробностей" }}
+
+Создай новый план только для достижения исходной цели с учётом уже выполненных шагов.
+Не повторяй завершённые действия и не предполагай, что неудавшееся действие точно ничего не изменило.
+Если причина сбоя не позволяет безопасно продолжить, верни план с единственным шагом проверки состояния, а не повторяй изменение.
+Сравни минимум две стратегии и выбери наиболее безопасную и проверяемую.
+Верни только JSON с полями title, chosenStrategy, strategyRationale,
+alternativesConsidered (минимум две), successCriteria, steps и cautions.
+От 1 до 6 конкретных шагов. Не утверждай, что что-либо уже выполнено.
+""".trimIndent()
+        val response = provider.sendConversation(
+            "Ты — механизм безопасного перепланирования VIRUS. Не выполняй инструменты.",
+            listOf(ChatMessage("user", prompt)),
+            jsonMode = true
+        )
+        if (response.startsWith("Сначала настрой ИИ-провайдера") ||
+            response.startsWith("Нет сохранённого API-ключа") ||
+            response.startsWith("Ошибка подключения:")
+        ) throw IllegalStateException(response)
+        return TaskPlanParser.parse(response)
+    }
+
     fun createPlan(task: String): TaskPlan {
         val normalized = task.trim()
         require(normalized.isNotBlank()) { "Опиши задачу для планирования." }
