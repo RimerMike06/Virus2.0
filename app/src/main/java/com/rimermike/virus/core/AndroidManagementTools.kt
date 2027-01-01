@@ -63,7 +63,6 @@ class AndroidAppLaunchTool(context: Context) : AndroidManagementTool(context.app
         ToolExecutionResult(true, "Команда запуска передана Android: ${match.loadLabel(pm)} (${match.activityInfo.packageName}).")
         } catch (e: Exception) { failed("Не удалось запустить приложение", e) }
     }
-    }
 }
 
 /** Opens only a fixed allowlist of Android settings screens. */
