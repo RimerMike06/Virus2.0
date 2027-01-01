@@ -32,7 +32,18 @@ class AutonomousTaskWorker(
             ?: return Result.failure(workDataOf("error" to "Не удалось получить приложение VIRUS."))
 
         return try {
-            val task = app.taskEngine.resume(taskId)
+            var task = app.taskEngine.resume(taskId)
+            // Replan only when the engine can prove that no earlier side effect
+            // has an unknown outcome. The engine enforces the durable replan cap.
+            while (task.status == AutonomousTaskStatus.FAILED && app.taskEngine.canReplan(task.id)) {
+                val recoveryPlan = app.taskPlanner.createRecoveryPlan(task)
+                task = app.taskEngine.replan(
+                    task.id,
+                    recoveryPlan.steps,
+                    "Автоматический анализ неудачного шага: ${task.steps.getOrNull(task.currentStep)?.lastResult.orEmpty()}"
+                )
+                task = app.taskEngine.resume(task.id)
+            }
             val output = workDataOf(
                 KEY_TASK_ID to task.id,
                 KEY_TASK_STATUS to task.status.name
