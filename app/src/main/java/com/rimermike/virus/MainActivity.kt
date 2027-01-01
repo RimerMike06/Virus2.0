@@ -47,6 +47,8 @@ import com.rimermike.virus.core.AndroidDeviceControlToolPack
 import com.rimermike.virus.core.AndroidFileManagerToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import com.rimermike.virus.core.VirusAccessibilityService
+import com.rimermike.virus.development.ProjectKind
+import java.util.UUID
 import android.net.Uri
 import java.util.concurrent.Executors
 import java.util.Locale
@@ -63,6 +65,7 @@ class MainActivity : Activity() {
         private const val REQUEST_RECORD_AUDIO = 4109
         private const val REQUEST_WAKE_WORD_PERMISSIONS = 4110
         private const val REQUEST_TASK_NOTIFICATIONS = 4111
+        private const val REQUEST_SELECT_PROJECT_TREE = 4112
     }
     private var pendingTextToSave: String? = null
     private var pendingDiagnosticArchive: ByteArray? = null
@@ -816,6 +819,17 @@ class MainActivity : Activity() {
             }
         })
         toolsPanel.addView(Button(this).apply {
+            text = "Добавить папку как проект Code Workshop"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                startActivityForResult(intent, REQUEST_SELECT_PROJECT_TREE)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Мои проекты Code Workshop"
+            setOnClickListener { showProjectWorkspaces() }
+        })
+        toolsPanel.addView(Button(this).apply {
             text = "Показать содержимое рабочей папки"
             setOnClickListener {
                 showFileOperationFields("Содержимое папки", listOf("Относительный путь (пусто — корень)")) { values ->
@@ -1150,6 +1164,11 @@ class MainActivity : Activity() {
             val uri = data?.data ?: return
             AndroidFileManagerToolPack.rememberTree(this, uri, data?.flags ?: 0)
             showMessage("Рабочая папка выбрана: " + uri.lastPathSegment.orEmpty())
+            return
+        }
+        if (requestCode == REQUEST_SELECT_PROJECT_TREE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            promptCreateProjectWorkspace(uri, data?.flags ?: 0)
             return
         }
         if (requestCode == REQUEST_DELETE_FILE) {
@@ -1697,6 +1716,78 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             showMessage("Не удалось сохранить знание: ${error.message ?: error.javaClass.simpleName}")
         }
+    }
+
+    private fun promptCreateProjectWorkspace(uri: Uri, resultFlags: Int) {
+        val input = EditText(this).apply {
+            hint = "Название проекта"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true)
+            setText(uri.lastPathSegment?.substringAfterLast(':')?.take(48).orEmpty())
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Добавить проект Code Workshop")
+            .setMessage("Выбранная папка станет корнем проекта. VIRUS получит доступ только к этой папке через Android.")
+            .setView(input)
+            .setPositiveButton("Добавить") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty()
+                if (name.isBlank()) {
+                    showMessage("Укажи название проекта.")
+                    return@setPositiveButton
+                }
+                try {
+                    val readWrite = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    val grantFlags = resultFlags and readWrite
+                    require(grantFlags == readWrite) {
+                        "Android не предоставил одновременно разрешения чтения и записи. Выбери папку повторно."
+                    }
+                    contentResolver.takePersistableUriPermission(uri, grantFlags)
+                    val app = application as VirusApplication
+                    val workspace = app.projectWorkspaceProvider.createWorkspace(
+                        id = UUID.randomUUID().toString(),
+                        name = name,
+                        treeUri = uri,
+                        projectKind = ProjectKind.UNKNOWN
+                    )
+                    app.projectWorkspaceStore.save(workspace)
+                    showMessage("Проект «$name» добавлен. Его файлы не изменялись.")
+                } catch (error: Exception) {
+                    showMessage("Не удалось добавить проект: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showProjectWorkspaces() {
+        val app = application as VirusApplication
+        val projects = try {
+            app.projectWorkspaceStore.list()
+        } catch (error: Exception) {
+            showMessage("Не удалось прочитать список проектов: ${error.message ?: error.javaClass.simpleName}")
+            return
+        }
+        if (projects.isEmpty()) {
+            showMessage("Пока нет проектов Code Workshop. Сначала добавь выбранную папку как проект.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Проекты Code Workshop")
+            .setItems(projects.map { it.name }.toTypedArray()) { _, index ->
+                val project = projects[index]
+                try {
+                    val entries = app.projectWorkspaceProvider.listEntries(project)
+                    val preview = entries.take(80).joinToString("\n") { entry ->
+                        (if (entry.isDirectory) "📁 " else "📄 ") + entry.relativePath
+                    }.ifBlank { "Папка проекта пока пуста." }
+                    val suffix = if (entries.size > 80) "\n…и ещё ${entries.size - 80} объектов." else ""
+                    showMessage("Проект: ${project.name}\nТип: ${project.projectKind}\n\n$preview$suffix")
+                } catch (error: Exception) {
+                    showMessage("Не удалось открыть проект «${project.name}»: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun showMessage(message: String) {
