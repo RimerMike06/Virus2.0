@@ -1244,8 +1244,13 @@ class MainActivity : Activity() {
         if (resourceName != null || resourceHash != null) {
             append("Зафиксированный объект: ").append(resourceName ?: "ресурс").append("\n")
             append(
-                if (arguments.containsKey("__virus_resource_uri")) "Источник: выбранный документ Android\n"
-                else "Источник: снимок экрана VIRUS\n"
+                when {
+                    arguments.containsKey("__virus_workspace_tree") ->
+                        "Источник: рабочая папка «${arguments["__virus_resource_source"] ?: "Android"}»\n"
+                    arguments.containsKey("__virus_resource_uri") ->
+                        "Источник: выбранный документ Android\n"
+                    else -> "Источник: снимок экрана VIRUS\n"
+                }
             )
             resourceSize?.let { append("Размер: ").append(it).append(" байт\n") }
             resourceHash?.let { append("SHA-256: ").append(it).append("\n") }
