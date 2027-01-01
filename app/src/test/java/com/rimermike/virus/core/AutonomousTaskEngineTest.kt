@@ -135,6 +135,22 @@ class AutonomousTaskEngineTest {
     }
 
     @Test
+    fun denialOrCancellationCannotOverrideAnAlreadyClaimedApproval() {
+        val store = InMemoryStore()
+        val engine = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
+            StepExecutionResult(false, "Ожидается подтверждение", waitingForApproval = true)
+        })
+        val waiting = engine.submit("Не повторять", "Проверить вручную", listOf("Операция"))
+
+        assertTrue(engine.beginApproval(waiting.id))
+        val afterDenial = engine.resolveApproval(waiting.id, approved = false)
+        val afterCancel = engine.cancel(waiting.id)
+
+        assertEquals(AutonomousTaskStatus.APPROVAL_EXECUTING, afterDenial.status)
+        assertEquals(AutonomousTaskStatus.APPROVAL_EXECUTING, afterCancel.status)
+    }
+
+    @Test
     fun deniedApprovalStopsTaskWithoutRunningFollowingSteps() {
         val store = InMemoryStore()
         val executed = mutableListOf<String>()
