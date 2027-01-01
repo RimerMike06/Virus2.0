@@ -432,7 +432,7 @@ class CodeWorkshopPanel(
                 app.projectWorkspaceProvider.readText(project, snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
             }.getOrNull()
             val state = when {
-                snapshot.restoredAtMillis != null -> "Операция отменена: исходная версия восстановлена. Запись сохранена в истории."
+                snapshot.restoredAtMillis != null -> if (current?.revision == snapshot.restoredRevision) "Операция отменена: исходная версия всё ещё на месте." else "Операция ранее отменена, но файл после этого снова изменился."
                 current == null -> "Файл недоступен. Автоматическое восстановление заблокировано."
                 current.content == snapshot.originalContent -> "Исходное содержимое уже на месте. Снимок можно удалить."
                 snapshot.appliedRevision == null -> "Результат записи не был зафиксирован. Состояние неоднозначно; автоматический откат запрещён."
