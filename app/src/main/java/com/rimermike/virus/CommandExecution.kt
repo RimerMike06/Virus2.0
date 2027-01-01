@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit
 internal data class ValidatedCommand(val name: String, val arguments: List<String>)
 
 internal object CommandValidator {
-    private val allowed = setOf("ls", "cat", "date", "uname", "getprop", "df", "ps", "id")
+    private val allowed = setOf("ls", "cat", "date", "uname", "getprop", "df", "ps", "id", "stat", "wc", "head", "tail", "grep", "find", "du")
 
     fun validate(raw: String): Result<ValidatedCommand> = runCatching {
         require(raw.isNotBlank()) { "Пустая команда." }
@@ -26,8 +26,10 @@ internal object CommandValidator {
             "cat" -> require(args.size == 1) { "cat принимает ровно один путь." }
             "uname", "id", "pwd", "whoami", "clear", "help" -> require(args.isEmpty()) { "У команды $name нет аргументов." }
             "date" -> require(args.isEmpty()) { "Дополнительные параметры date отключены." }
-            "ls" -> require(args.size <= 1) { "ls принимает не более одного пути." }
+            "ls", "find" -> require(args.size <= 1) { "$name принимает не более одного пути." }
             "getprop" -> require(args.size <= 1) { "getprop принимает не более одного имени свойства." }
+            "stat", "wc", "head", "tail", "du" -> require(args.size == 1) { "$name принимает ровно один путь внутри рабочей папки." }
+            "grep" -> require(args.size == 2) { "grep принимает текст для поиска и один путь." }
             "df", "ps" -> require(args.isEmpty()) { "Дополнительные параметры $name отключены." }
         }
         ValidatedCommand(name, args)
