@@ -170,26 +170,40 @@ class AndroidUploadTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
     override val descriptor = AssistantToolDescriptor("network.upload", "Upload the user-selected document to an explicit HTTPS endpoint using multipart POST.", ActionRisk.DESTRUCTIVE)
 
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
+        val rawUri = app.getSharedPreferences("virus_selected_document", Context.MODE_PRIVATE).getString("uri", null)
+            ?: return arguments
+        val uri = Uri.parse(rawUri)
+        val bytes = app.contentResolver.openInputStream(uri)?.use {
+            ApprovalResourceFingerprint.readBounded(it, SafeNetwork.MAX_DOWNLOAD_BYTES)
+        } ?: return arguments
+        val name = (uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin")
+            .filter { it.isLetterOrDigit() || it in "._-" }.take(100).ifBlank { "upload.bin" }
+        return arguments + mapOf(
+            "__virus_resource_uri" to rawUri,
+            "__virus_resource_name" to name,
+            "__virus_resource_size" to bytes.size.toString(),
+            "__virus_resource_sha256" to ApprovalResourceFingerprint.sha256(bytes)
+        )
+    }
+
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Загрузка файла отменена: требуется отдельное подтверждение.")
         return try {
             val endpoint = SafeNetwork.validateHttps(arguments["url"] ?: error("Не указан URL."))
-            val rawUri = app.getSharedPreferences("virus_selected_document", Context.MODE_PRIVATE).getString("uri", null)
-                ?: error("Сначала выбери файл через системный диалог.")
+            val rawUri = arguments["__virus_resource_uri"] ?: error("Не зафиксирован файл для подтверждения. Повтори запрос.")
+            val expectedHash = arguments["__virus_resource_sha256"] ?: error("Не зафиксирована контрольная сумма файла. Повтори запрос.")
+            val selectedUri = app.getSharedPreferences("virus_selected_document", Context.MODE_PRIVATE).getString("uri", null)
+            require(selectedUri == rawUri) { "Выбранный файл изменился после подтверждения. Ничего не отправлено; повтори запрос." }
             val uri = Uri.parse(rawUri)
             val mime = app.contentResolver.getType(uri) ?: "application/octet-stream"
-            val name = (uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin").filter { it.isLetterOrDigit() || it in "._-" }.take(100).ifBlank { "upload.bin" }
+            val name = arguments["__virus_resource_name"] ?: error("Не зафиксировано имя файла. Повтори запрос.")
             val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    require(output.size() + count <= SafeNetwork.MAX_DOWNLOAD_BYTES) { "Файл больше 10 МиБ." }
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
+                ApprovalResourceFingerprint.readBounded(input, SafeNetwork.MAX_DOWNLOAD_BYTES)
             } ?: error("Не удалось прочитать выбранный файл.")
+            require(ApprovalResourceFingerprint.sha256(bytes) == expectedHash) {
+                "Содержимое файла изменилось после подтверждения. Ничего не отправлено; повтори запрос."
+            }
             val boundary = "VIRUS-${UUID.randomUUID()}"
             val connection = SafeNetwork.open(endpoint, "POST").apply {
                 doOutput = true
