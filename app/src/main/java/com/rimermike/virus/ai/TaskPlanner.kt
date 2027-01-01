@@ -114,7 +114,10 @@ object TaskPlanParser {
     }
 }
 
-class TaskPlanner(private val provider: AiProviderClient) {
+class TaskPlanner(
+    private val provider: AiProviderClient,
+    private val learningMemory: LearningMemoryStore? = null
+) {
     /**
      * Produces a replacement for the failed and not-yet-run tail only.
      * Completed checkpoints are context, not instructions to execute again.
@@ -143,7 +146,7 @@ alternativesConsidered (минимум две), successCriteria, steps и cautio
 От 1 до 6 конкретных шагов. Не утверждай, что что-либо уже выполнено.
 """.trimIndent()
         val response = provider.sendConversation(
-            "Ты — механизм безопасного перепланирования VIRUS. Не выполняй инструменты.",
+            listOf("Ты — механизм безопасного перепланирования VIRUS. Не выполняй инструменты.", learningMemory?.renderForPrompt(task.goal + " " + failedTail).orEmpty()).filter { it.isNotBlank() }.joinToString("\n\n"),
             listOf(ChatMessage("user", prompt)),
             jsonMode = true
         )
@@ -173,7 +176,9 @@ chosenStrategy, strategyRationale и alternativesConsidered обязательн
 Если требуются недоступные инструменты, явно укажи это в cautions.
 Любое удаление или необратимое действие обозначь как требующее отдельного явного подтверждения пользователя.
 """.trimIndent()
-        val response = provider.sendConversation(instructions, listOf(ChatMessage("user", normalized)), jsonMode = true)
+        val systemContext = listOf(instructions, learningMemory?.renderForPrompt(normalized).orEmpty())
+            .filter { it.isNotBlank() }.joinToString("\n\n")
+        val response = provider.sendConversation(systemContext, listOf(ChatMessage("user", normalized)), jsonMode = true)
         if (response.startsWith("Сначала настрой ИИ-провайдера") ||
             response.startsWith("Нет сохранённого API-ключа") ||
             response.startsWith("Ошибка подключения:")
