@@ -245,16 +245,26 @@ class MainActivity : Activity() {
                 isEnabled = false
                 text = "Проверка систем…"
                 aiExecutor.execute {
-                    val archive = try {
-                        SystemSelfDiagnostics.run(this@MainActivity, toolRegistry)
+                    val diagnosticResult = try {
+                        Result.success(SystemSelfDiagnostics.run(this@MainActivity, toolRegistry))
                     } catch (error: Exception) {
-                        null
+                        Result.failure<SelfDiagnosticArchive>(error)
                     }
                     runOnUiThread {
                         isEnabled = true
                         text = "Полная диагностика систем"
+                        val archive = diagnosticResult.getOrNull()
                         if (archive == null) {
-                            showMessage("Не удалось сформировать диагностический отчёт.")
+                            val error = diagnosticResult.exceptionOrNull()
+                            val details = error?.let {
+                                (it.message ?: it.javaClass.simpleName) +
+                                    (it.cause?.let { cause -> "\\nПричина: " + (cause.message ?: cause.javaClass.simpleName) } ?: "")
+                            } ?: "Неизвестная ошибка."
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Ошибка самодиагностики")
+                                .setMessage("Не удалось сформировать диагностический отчёт.\\n\\nПричина: $details")
+                                .setPositiveButton("Закрыть", null)
+                                .show()
                         } else {
                             pendingDiagnosticArchive = archive.bytes
                             AlertDialog.Builder(this@MainActivity)
