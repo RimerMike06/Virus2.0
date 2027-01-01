@@ -23,6 +23,23 @@ class AgentRuntimeTest {
         assertEquals("pwd", tool.received)
     }
 
+    @Test fun exposesExplicitRequestsWithoutExecutingThem() {
+        val tool = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.app_launch", "Launch app", ActionRisk.REQUIRES_CONFIRMATION)
+            var executed = false
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                executed = true
+                return ToolExecutionResult(true, "launched")
+            }
+        }
+        val runtime = AgentRuntime(AssistantToolRegistry().apply { register(tool) })
+        val requests = runtime.resolveExplicitRequests("Открой приложение Chrome")
+        assertEquals(1, requests.size)
+        assertEquals("android.app_launch", requests.single().toolId)
+        assertEquals("Chrome", requests.single().arguments["app"])
+        assertEquals(false, tool.executed)
+    }
+
     @Test fun doesNotExecuteImplicitOrUnrelatedRequests() {
         val tool = RecordingTool()
         val runtime = AgentRuntime(AssistantToolRegistry().apply { register(tool) })
