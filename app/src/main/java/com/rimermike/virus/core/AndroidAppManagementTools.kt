@@ -240,8 +240,7 @@ class AndroidAppInstallTool(context: Context) : AssistantTool {
                 return ToolExecutionResult(false, "Android открыл настройку установки из этого источника. Разреши её для VIRUS, затем снова подтверди установку APK.")
             }
             app.startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                data = uri
-                type = "application/vnd.android.package-archive"
+                setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 putExtra(Intent.EXTRA_RETURN_RESULT, true)
             })
