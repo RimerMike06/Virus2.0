@@ -60,6 +60,7 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         val settingsTarget = extractTarget(normalized, lower, listOf("открой настройки ", "перейди в настройки ", "открой раздел настроек "))
         if (settingsTarget != null) requested["android.settings"] = mapOf("section" to settingsTarget)
 
+        resolveDeviceControls(normalized, lower).forEach { (id, args) -> requested[id] = args }
         resolveAndroidDiagnostics(lower).forEach { requested[it] = emptyMap() }
         if (requested.isEmpty()) return AgentRunResult(AgentStage.NO_TOOL_REQUEST)
 
@@ -81,6 +82,42 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         val prefix = prefixes.firstOrNull(lower::startsWith) ?: return null
         return original.substring(prefix.length).trim().trimEnd('.', '!', '?', ' ')
             .takeIf { it.isNotBlank() && it.length <= 100 }
+    }
+
+    private fun resolveDeviceControls(original: String, lower: String): Map<String, Map<String, String>> {
+        val result = linkedMapOf<String, Map<String, String>>()
+        val volumeCommand = listOf("установи громкость", "поставь громкость", "измени громкость", "сделай громкость").any(lower::contains)
+        if (lower.contains("громкост")) {
+            val level = Regex("(\d{1,3})\s*%").find(lower)?.groupValues?.get(1)
+            val stream = when {
+                listOf("звон", "рингтон").any(lower::contains) -> "ring"
+                lower.contains("будильник") -> "alarm"
+                lower.contains("уведомлен") -> "notification"
+                lower.contains("систем") -> "system"
+                else -> "media"
+            }
+            result["android.volume"] = if (volumeCommand && level != null)
+                mapOf("action" to "set", "level" to level, "stream" to stream)
+            else mapOf("action" to "get", "stream" to stream)
+        }
+        val brightnessCommand = listOf("установи яркость", "поставь яркость", "измени яркость", "сделай яркость").any(lower::contains)
+        if (lower.contains("яркост")) {
+            val level = Regex("(\d{1,3})\s*%").find(lower)?.groupValues?.get(1)
+            result["android.brightness"] = if (brightnessCommand && level != null)
+                mapOf("action" to "set", "level" to level)
+            else mapOf("action" to "get")
+        }
+        when {
+            listOf("беззвучный режим", "режим без звука", "выключи звук звонка").any(lower::contains) ->
+                result["android.sound_mode"] = mapOf("mode" to "silent")
+            listOf("режим вибрации", "виброрежим", "включи вибрацию звонка").any(lower::contains) ->
+                result["android.sound_mode"] = mapOf("mode" to "vibrate")
+            listOf("обычный режим звука", "включи звук звонка").any(lower::contains) ->
+                result["android.sound_mode"] = mapOf("mode" to "normal")
+            lower.contains("какой режим звука") || lower.contains("текущий режим звонка") ->
+                result["android.sound_mode"] = emptyMap()
+        }
+        return result
     }
 
     private fun resolveAndroidDiagnostics(value: String): List<String> {
