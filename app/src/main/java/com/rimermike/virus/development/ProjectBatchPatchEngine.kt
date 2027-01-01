@@ -174,6 +174,8 @@ class ProjectBatchPatchEngine(
                     // This file remained untouched.
                 } else {
                     val prior = rollback(workspace, applied)
+                    saved.filterNot { it in applied || it.snapshotId == item.snapshotId }
+                        .forEach { runCatching { snapshotStore.remove(workspace.id, it.snapshotId) } }
                     return ProjectBatchPatchResult(
                         ProjectBatchPatchStatus.RESTORATION_INCOMPLETE,
                         prior + ProjectBatchFileOutcome(
@@ -185,6 +187,8 @@ class ProjectBatchPatchEngine(
                     )
                 }
                 val rollback = rollback(workspace, applied)
+                saved.filterNot { it in applied }
+                    .forEach { runCatching { snapshotStore.remove(workspace.id, it.snapshotId) } }
                 val restored = rollback.all { it.status == "RESTORED" }
                 return ProjectBatchPatchResult(
                     if (restored) ProjectBatchPatchStatus.RESTORED else ProjectBatchPatchStatus.RESTORATION_INCOMPLETE,
