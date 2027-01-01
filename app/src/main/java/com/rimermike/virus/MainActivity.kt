@@ -52,6 +52,7 @@ import com.rimermike.virus.development.ProjectWorkspace
 import com.rimermike.virus.development.ProjectTextDocument
 import com.rimermike.virus.development.ProjectAssistantContextProvider
 import com.rimermike.virus.development.CodeWorkshopPanel
+import com.rimermike.virus.development.ProjectBatchFileProposal
 import java.util.UUID
 import android.net.Uri
 import java.util.concurrent.Executors
@@ -195,6 +196,7 @@ class MainActivity : Activity() {
                     aiExecutor.execute {
                         var pendingApproval: PendingToolApproval? = null
                         var pendingCodeProposal: Triple<String, String, String>? = null
+                        var pendingBatchCodeProposal: List<ProjectBatchFileProposal>? = null
                         val requestedDocumentSnapshot = activeCodeWorkshopDocument
                         val result = try {
                             val route = com.rimermike.virus.ai.DecisionEngine.classify(prompt)
@@ -234,7 +236,8 @@ class MainActivity : Activity() {
                             } else {
                                 val reply = assistant.reply(prompt, toolRegistry)
                                 pendingApproval = reply.pendingToolApproval
-                                pendingCodeProposal = extractCodeProposal(reply.answer, requestedDocumentSnapshot)
+                                pendingBatchCodeProposal = extractBatchCodeProposal(reply.answer)
+                                pendingCodeProposal = if (pendingBatchCodeProposal == null) extractCodeProposal(reply.answer, requestedDocumentSnapshot) else null
                                 val transcript = reply.conversation.joinToString("\n\n") { item ->
                                     (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content
                                 }
@@ -247,6 +250,7 @@ class MainActivity : Activity() {
                             answer.text = result
                             answer.post { historyScroll.fullScroll(View.FOCUS_DOWN) }
                             pendingApproval?.let { showChatToolApproval(it, answer) }
+                            pendingBatchCodeProposal?.let { codeWorkshopPanel?.offerAiBatchProposal(it) }
                             pendingCodeProposal?.let { (path, expected, proposed) ->
                                 codeWorkshopPanel?.offerAiProposal(path, expected, proposed)
                             }
@@ -1750,6 +1754,35 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun extractBatchCodeProposal(answer: String): List<ProjectBatchFileProposal>? {
+        val begin = ProjectAssistantContextProvider.BATCH_PROPOSAL_BEGIN
+        val end = ProjectAssistantContextProvider.BATCH_PROPOSAL_END
+        val start = answer.indexOf(begin)
+        if (start < 0) return null
+        val contentStart = start + begin.length
+        val finish = answer.indexOf(end, contentStart)
+        if (finish < 0) return null
+        val payload = answer.substring(contentStart, finish).trim()
+        if (payload.isBlank() || payload.length > 8 * 1024 * 1024) return null
+        return runCatching {
+            val files = JSONObject(payload).getJSONArray("files")
+            require(files.length() in 1..20) { "Недопустимое количество файлов в предложении." }
+            val proposals = (0 until files.length()).map { index ->
+                val item = files.getJSONObject(index)
+                val path = item.getString("path").trim()
+                val original = item.getString("originalContent")
+                val proposed = item.getString("proposedContent")
+                require(path.isNotBlank() && path.length <= 1_024) { "Некорректный путь файла." }
+                require(original.toByteArray(Charsets.UTF_8).size <= 256 * 1024) { "Исходный файл слишком большой." }
+                require(proposed.toByteArray(Charsets.UTF_8).size <= 256 * 1024) { "Предложенный файл слишком большой." }
+                ProjectBatchFileProposal(path, original, proposed)
+            }
+            require(proposals.map { it.relativePath }.distinct().size == proposals.size) {
+                "В пакетном предложении повторяются пути файлов."
+            }
+            proposals
+        }.getOrNull()
+    }
     private fun extractCodeProposal(
         answer: String,
         activeDocument: ProjectTextDocument?
