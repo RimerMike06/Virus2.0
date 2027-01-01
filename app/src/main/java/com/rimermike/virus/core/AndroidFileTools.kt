@@ -86,5 +86,40 @@ class AndroidSelectedFileTool(context: Context) : AssistantTool {
 object AndroidFileToolPack {
     fun registerInto(registry: AssistantToolRegistry, context: Context) {
         registry.register(AndroidSelectedFileTool(context))
+        registry.register(AndroidCreateTextFileTool(context))
     }
 }
+
+/** Writes text only to a destination URI returned by the user's ACTION_CREATE_DOCUMENT flow. */
+class AndroidCreateTextFileTool(context: Context) : AssistantTool {
+    private val app = context.applicationContext
+
+    override val descriptor = AssistantToolDescriptor(
+        "android.file_write",
+        "Create a new UTF-8 text document at a destination explicitly chosen by the user.",
+        ActionRisk.DESTRUCTIVE
+    )
+
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        if (!context.explicitlyConfirmed) {
+            return ToolExecutionResult(false, "Сохранение отменено: требуется подтверждение выбранного документа.")
+        }
+        val rawUri = arguments["uri"]?.takeIf { it.isNotBlank() }
+            ?: return ToolExecutionResult(false, "Не указан документ для сохранения.")
+        val text = arguments["content"]
+            ?: return ToolExecutionResult(false, "Нет содержимого для сохранения.")
+        if (text.length > 100_000) {
+            return ToolExecutionResult(false, "Текст слишком большой: максимум 100 000 символов за одно сохранение.")
+        }
+        return try {
+            val uri = Uri.parse(rawUri)
+            app.contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(text)
+            } ?: return ToolExecutionResult(false, "Android не предоставил поток для записи документа.")
+            ToolExecutionResult(true, "Текстовый документ успешно сохранён (0 символов).")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Ошибка сохранения документа: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+}
+
