@@ -68,7 +68,10 @@ class AndroidProjectPatchSnapshotStore(
         require(existing.appliedRevision != null && existing.restoredAtMillis == null) {
             "Snapshot is not in an applied state or has already been restored."
         }
-        val restored = existing.copy(restoredAtMillis = System.currentTimeMillis())
+        val restored = existing.copy(
+            restoredAtMillis = System.currentTimeMillis(),
+            restoredRevision = restoredRevision
+        )
         writePayload(validateId(snapshotId), workspaceId, restored)
         return restored
     }
@@ -89,7 +92,8 @@ class AndroidProjectPatchSnapshotStore(
             operationId = json.optString("operationId").takeIf { it.isNotBlank() } ?: snapshotLegacyId(snapshotId),
             operationKind = json.optString("operationKind").takeIf { it.isNotBlank() } ?: "LEGACY",
             createdAtMillis = json.optLong("createdAtMillis", file.lastModified()),
-            restoredAtMillis = json.optLong("restoredAtMillis").takeIf { it > 0L }
+            restoredAtMillis = json.optLong("restoredAtMillis").takeIf { it > 0L },
+            restoredRevision = json.optString("restoredRevision").takeIf { it.isNotBlank() }
         )
         require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
             "Snapshot content exceeds the supported size."
@@ -129,6 +133,7 @@ class AndroidProjectPatchSnapshotStore(
             .put("operationKind", snapshot.operationKind)
             .put("createdAtMillis", snapshot.createdAtMillis)
             .put("restoredAtMillis", snapshot.restoredAtMillis ?: 0L)
+            .put("restoredRevision", snapshot.restoredRevision ?: "")
             .toString()
         val encrypted = encryption.encryptLocalData(payload)
         val target = fileFor(id)
