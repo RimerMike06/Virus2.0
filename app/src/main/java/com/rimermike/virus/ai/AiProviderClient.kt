@@ -5,6 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.File
+import java.util.Base64
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -26,7 +28,7 @@ data class ProviderToolCall(val id: String, val functionName: String, val argume
 data class ProviderResponse(val content: String, val toolCalls: List<ProviderToolCall>)
 
 /** Provider-neutral OpenAI-compatible gateway with ordered fallback and optional function calling. */
-class AiProviderClient(private val credentials: ApiCredentialStore) {
+class AiProviderClient(private val credentials: ApiCredentialStore) {\n    companion object { private const val MAX_VISION_IMAGE_BYTES = 6L * 1024L * 1024L }
     private data class ProviderConfig(val id: String, val endpoint: String, val model: String)
 
     fun send(prompt: String): String =
@@ -78,6 +80,57 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
             }
         }
         return ProviderResponse(lastError, emptyList())
+    }
+
+    /**
+     * Sends an explicitly selected local image to the configured OpenAI-compatible
+     * provider. The chosen model must support image_url content parts.
+     */
+    fun analyzeImage(systemPrompt: String, prompt: String, imageFile: File): String {
+        if (!imageFile.isFile) return "Снимок экрана не найден. Сначала сделай новый снимок."
+        if (imageFile.length() !in 1..MAX_VISION_IMAGE_BYTES) {
+            return "Размер изображения превышает безопасный лимит 6 MiB или файл пуст."
+        }
+        val selected = credentials.getSelectedProvider()
+            ?: return "Сначала настрой ИИ-провайдера и сохрани API-ключ."
+        val order = providerOrder(selected)
+        if (order.isEmpty()) return "Нет сохранённого API-ключа или настроек провайдера."
+        val imageData = try {
+            Base64.getEncoder().encodeToString(imageFile.readBytes())
+        } catch (error: Exception) {
+            return "Не удалось прочитать снимок: ${error.message ?: error.javaClass.simpleName}"
+        }
+        var lastError = "Ошибка подключения: ИИ-провайдер недоступен."
+        for (provider in order) {
+            val key = try { credentials.get(provider) } catch (_: Exception) { null } ?: continue
+            try {
+                val config = configFor(provider) ?: continue
+                val content = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", prompt))
+                    .put(JSONObject().put("type", "image_url").put(
+                        "image_url",
+                        JSONObject().put("url", "data:image/png;base64,$imageData")
+                    ))
+                val messages = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", content))
+                val payload = JSONObject()
+                    .put("model", config.model)
+                    .put("messages", messages)
+                    .put("max_tokens", 1200)
+                val response = JSONObject(post(config, key, payload))
+                    .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                    .optString("content")
+                if (response.isNotBlank()) return response
+                lastError = "Провайдер вернул пустой ответ при анализе изображения."
+            } catch (error: ProviderException) {
+                lastError = "Провайдер не смог обработать изображение: ${error.message ?: "ошибка"}"
+                if (!error.retryable) break
+            } catch (error: Exception) {
+                lastError = "Не удалось выполнить анализ изображения: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+        return lastError
     }
 
     private fun providerOrder(selected: String): List<String> =
