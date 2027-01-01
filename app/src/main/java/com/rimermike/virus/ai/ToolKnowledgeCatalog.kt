@@ -83,24 +83,79 @@ object ToolKnowledgeCatalog {
         descriptors: List<AssistantToolDescriptor>
     ): String? = descriptors.firstOrNull { functionName(it.id) == providerFunctionName }?.id
 
-    fun providerDefinitions(descriptors: List<AssistantToolDescriptor>): List<ProviderToolDefinition> {
+    private fun objectSchema(
+        fields: List<Pair<String, String>>,
+        required: List<String> = emptyList()
+    ): JSONObject {
         val properties = JSONObject()
-        functionArgumentNames.forEach { name ->
-            properties.put(name, JSONObject().put("type", "string").put("description", "Tool argument: $name"))
+        fields.forEach { (name, type) ->
+            properties.put(name, JSONObject().put("type", type).put("description", "Parameter $name"))
         }
-        val parameters = JSONObject()
+        val schema = JSONObject()
             .put("type", "object")
             .put("properties", properties)
             .put("additionalProperties", false)
-        return descriptors.sortedBy { it.id }.map { descriptor ->
+        if (required.isNotEmpty()) schema.put("required", org.json.JSONArray(required))
+        return schema
+    }
+
+    /** Per-tool schemas prevent the model from guessing unrelated global arguments. */
+    private fun schemaFor(descriptor: AssistantToolDescriptor): JSONObject {
+        descriptor.inputSchema?.let { return JSONObject(it.toString()) }
+        val fields: List<Pair<String, String>>
+        val required: List<String>
+        when (descriptor.id) {
+            "android.device_info", "android.app_list", "android.clipboard_read",
+            "android.share_file", "android.battery", "android.memory", "android.storage",
+            "android.cpu", "android.thermal", "android.sensors", "android.network",
+            "network.diagnostics", "terminal.help" -> {
+                fields = emptyList(); required = emptyList()
+            }
+            "android.app_launch", "android.app_info", "android.app_details",
+            "android.app_uninstall" -> { fields = listOf("app" to "string"); required = listOf("app") }
+            "android.app_install" -> { fields = listOf("uri" to "string"); required = listOf("uri") }
+            "android.settings" -> { fields = listOf("section" to "string"); required = listOf("section") }
+            "android.clipboard_write", "android.share_text" -> { fields = listOf("text" to "string"); required = listOf("text") }
+            "android.volume" -> { fields = listOf("stream" to "string", "action" to "string", "level" to "integer"); required = emptyList() }
+            "android.brightness" -> { fields = listOf("action" to "string", "level" to "integer"); required = emptyList() }
+            "android.sound_mode" -> { fields = listOf("mode" to "string"); required = emptyList() }
+            "android.file_read", "android.share_file" -> { fields = emptyList(); required = emptyList() }
+            "android.file_write" -> { fields = listOf("uri" to "string", "content" to "string"); required = listOf("uri", "content") }
+            "android.file_delete" -> { fields = listOf("uri" to "string"); required = listOf("uri") }
+            "android.file_list" -> { fields = listOf("path" to "string"); required = emptyList() }
+            "android.folder_create" -> { fields = listOf("parent" to "string", "name" to "string"); required = listOf("name") }
+            "android.file_rename" -> { fields = listOf("path" to "string", "name" to "string"); required = listOf("path", "name") }
+            "android.file_copy" -> { fields = listOf("source" to "string", "destination" to "string", "name" to "string"); required = listOf("source", "destination") }
+            "android.file_move" -> { fields = listOf("source" to "string", "destination" to "string"); required = listOf("source", "destination") }
+            "android.file_search" -> { fields = listOf("query" to "string"); required = listOf("query") }
+            "android.file_batch_delete" -> { fields = listOf("paths" to "string"); required = listOf("paths") }
+            "network.browser", "network.http_get", "network.api_get", "network.download",
+            "network.upload" -> { fields = listOf("url" to "string"); required = listOf("url") }
+            "network.wifi" -> { fields = listOf("action" to "string"); required = emptyList() }
+            "android.notifications" -> { fields = listOf("action" to "string", "package" to "string"); required = emptyList() }
+            "android.dnd" -> { fields = listOf("mode" to "string"); required = emptyList() }
+            "terminal.read_only" -> { fields = listOf("command" to "string"); required = listOf("command") }
+            "android.screen_tree", "android.screen_screenshot" -> { fields = emptyList(); required = emptyList() }
+            "android.screen_tap" -> { fields = listOf("text" to "string"); required = listOf("text") }
+            "android.screen_swipe" -> {
+                fields = listOf("x1" to "number", "y1" to "number", "x2" to "number", "y2" to "number", "duration_ms" to "integer")
+                required = listOf("x1", "y1", "x2", "y2", "duration_ms")
+            }
+            "android.screen_analyze" -> { fields = listOf("prompt" to "string"); required = emptyList() }
+            else -> { fields = emptyList(); required = emptyList() }
+        }
+        return objectSchema(fields, required)
+    }
+
+    fun providerDefinitions(descriptors: List<AssistantToolDescriptor>): List<ProviderToolDefinition> =
+        descriptors.sortedBy { it.id }.map { descriptor ->
             ProviderToolDefinition(
                 id = descriptor.id,
                 functionName = functionName(descriptor.id),
                 description = descriptor.description + " " + (usage[descriptor.id] ?: ""),
-                parameters = JSONObject((descriptor.inputSchema ?: parameters).toString())
+                parameters = schemaFor(descriptor)
             )
         }
-    }
 
     /**
      * LLM calls are initially restricted to an explicit read-only allowlist.
