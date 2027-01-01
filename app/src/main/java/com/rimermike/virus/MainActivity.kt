@@ -30,7 +30,11 @@ import com.rimermike.virus.core.AssistantToolRegistry
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    companion object { private const val REQUEST_READ_FILE = 4102 }
+    companion object {
+        private const val REQUEST_READ_FILE = 4102
+        private const val REQUEST_CREATE_FILE = 4103
+    }
+    private var pendingTextToSave: String? = null
     private val pageColor = Color.rgb(13, 18, 28)
     private val panelColor = Color.rgb(25, 33, 47)
     private val primaryText = Color.rgb(240, 244, 250)
@@ -218,6 +222,51 @@ class MainActivity : Activity() {
             "Обычные действия выполняются без лишних вопросов. Встроенный терминал работает в песочнице VIRUS и не требует Termux. Перед удалением или заменой данных потребуется отдельное подтверждение."
         )
         toolsPanel.addView(Button(this).apply {
+            text = "Создать текстовый файл"
+            setOnClickListener {
+                val fields = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(8), dp(20), 0)
+                }
+                val fileName = EditText(this@MainActivity).apply {
+                    hint = "Имя файла, например заметка.txt"
+                    setSingleLine(true)
+                    setText("virus-note.txt")
+                }
+                val fileContent = EditText(this@MainActivity).apply {
+                    hint = "Текст для сохранения"
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    minLines = 5
+                    maxLines = 12
+                }
+                fields.addView(fileName)
+                fields.addView(fileContent)
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Новый текстовый документ")
+                    .setMessage("Укажи имя и содержимое. Затем Android предложит выбрать место сохранения.")
+                    .setView(fields)
+                    .setPositiveButton("Выбрать место") { _, _ ->
+                        val name = fileName.text?.toString()?.trim().orEmpty()
+                        val body = fileContent.text?.toString().orEmpty()
+                        if (name.isBlank() || body.isBlank()) {
+                            showMessage("Имя файла и содержимое не должны быть пустыми.")
+                        } else if (body.length > 100_000) {
+                            showMessage("Максимальный размер текста — 100 000 символов.")
+                        } else {
+                            pendingTextToSave = body
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TITLE, name)
+                            }
+                            startActivityForResult(intent, REQUEST_CREATE_FILE)
+                        }
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
             text = "Выбрать файл и прочитать"
             setOnClickListener {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -283,6 +332,32 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform document picker result for broad API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CREATE_FILE) {
+            val body = pendingTextToSave
+            pendingTextToSave = null
+            if (resultCode != RESULT_OK || data?.data == null || body == null) return
+            val uri = data.data!!
+            AlertDialog.Builder(this)
+                .setTitle("Подтвердить сохранение")
+                .setMessage("VIRUS запишет подготовленный текст в выбранный документ. Если провайдер Android укажет на существующий файл, его содержимое может быть заменено. Продолжить?")
+                .setPositiveButton("Подтвердить сохранение") { _, _ ->
+                    val arguments = mapOf("uri" to uri.toString(), "content" to body)
+                    val approval = toolRegistry.approve("android.file_write", arguments)
+                    if (approval == null) {
+                        showMessage("Не удалось получить подтверждение для операции сохранения.")
+                    } else {
+                        aiExecutor.execute {
+                            val result = toolRegistry.execute("android.file_write", arguments, approval)
+                            runOnUiThread {
+                                showMessage(result.message)
+                            }
+                        }
+                    }
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+            return
+        }
         if (requestCode == REQUEST_READ_FILE && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             AlertDialog.Builder(this)
