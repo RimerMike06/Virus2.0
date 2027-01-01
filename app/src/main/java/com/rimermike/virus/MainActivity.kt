@@ -1205,6 +1205,13 @@ class MainActivity : Activity() {
                 if (fromVoice) (application as VirusApplication).clearPendingVoiceApproval()
                 aiExecutor.execute {
                     val result = try {
+                        val current = toolRegistry.descriptors().firstOrNull { it.id == proposal.toolId }
+                            ?: throw IllegalStateException("Инструмент отключён до подтверждения.")
+                        require(
+                            current.description == descriptor.description &&
+                                current.risk == descriptor.risk &&
+                                current.inputSchema?.toString() == descriptor.inputSchema?.toString()
+                        ) { "Описание или схема инструмента изменились после показа подтверждения. Запроси действие заново." }
                         val approval = toolRegistry.approve(proposal.toolId, proposal.arguments)
                             ?: throw IllegalStateException("Не удалось создать одноразовое подтверждение.")
                         toolRegistry.execute(proposal.toolId, proposal.arguments, approval)
@@ -1330,6 +1337,13 @@ class MainActivity : Activity() {
             .setPositiveButton("Выполнить") { _, _ ->
                 aiExecutor.execute {
                     val result = try {
+                        val current = app.toolRegistry.descriptors().firstOrNull { it.id == toolId }
+                            ?: throw IllegalStateException("Инструмент отключён до подтверждения.")
+                        require(
+                            current.description == descriptor.description &&
+                                current.risk == descriptor.risk &&
+                                current.inputSchema?.toString() == descriptor.inputSchema?.toString()
+                        ) { "Описание или схема инструмента изменились после показа подтверждения. Запроси действие заново." }
                         val approval = app.toolRegistry.approve(toolId, arguments)
                             ?: throw IllegalStateException("Не удалось создать одноразовое подтверждение.")
                         app.toolRegistry.execute(toolId, arguments, approval)
