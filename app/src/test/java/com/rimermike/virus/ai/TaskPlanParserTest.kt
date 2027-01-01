@@ -12,6 +12,18 @@ class TaskPlanParserTest {
         assertEquals(listOf("Нужны данные"), plan.cautions)
     }
 
+    @Test fun parsesExplicitSuccessCriteriaAndProvidesSafeDefault() {
+        val explicit = TaskPlanParser.parse(
+            """{"title":"Проверка","successCriteria":"Все проверки прошли","steps":["Проверить состояние"]}"""
+        )
+        assertEquals("Все проверки прошли", explicit.successCriteria)
+
+        val legacy = TaskPlanParser.parse(
+            """{"title":"Старая схема","steps":["Проверить состояние"]}"""
+        )
+        assertEquals("Все шаги выполнены и подтверждены результатами инструментов.", legacy.successCriteria)
+    }
+
     @Test fun acceptsJsonInPlainText() {
         assertEquals("Проверка", TaskPlanParser.parse("""Ответ: {"title":"Проверка","steps":["Шаг"]}""").title)
     }
