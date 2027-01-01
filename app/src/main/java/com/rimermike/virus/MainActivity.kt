@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
 import com.rimermike.virus.security.ApiCredentialStore
 import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.AiAssistantEngine
@@ -295,6 +296,31 @@ class MainActivity : Activity() {
             setOnClickListener { showSkillCreateDialog() }
         })
         content.addView(skillsPanel)
+        content.addView(space(14))
+        val mcpPanel = panel(
+            "MCP-интеграции",
+            "Подключай удалённые MCP-серверы по HTTPS. Инструменты сервера считаются недоверенными и каждый вызов требует отдельного подтверждения."
+        )
+        mcpPanel.addView(Button(this).apply {
+            text = "Подключить / обновить MCP-сервер"
+            setOnClickListener { showMcpConnectDialog() }
+        })
+        mcpPanel.addView(Button(this).apply {
+            text = "Инструменты подключённого MCP"
+            setOnClickListener { showMcpToolsDialog() }
+        })
+        mcpPanel.addView(Button(this).apply {
+            text = "Отключить MCP-сервер"
+            setOnClickListener {
+                try {
+                    (application as VirusApplication).mcpManager.disconnect()
+                    showMessage("MCP-сервер отключён. Его инструменты удалены из реестра.")
+                } catch (error: Exception) {
+                    showMessage("Не удалось отключить MCP: ${error.message}")
+                }
+            }
+        })
+        content.addView(mcpPanel)
         content.addView(space(14))
         content.addView(panel(
             "Ядро VIRUS",
@@ -731,6 +757,92 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         refreshProviderStatus()
+    }
+
+    private fun showMcpConnectDialog() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val endpoint = EditText(this).apply {
+            hint = "https://mcp.example.com/mcp"
+            setSingleLine(true)
+            setText((application as VirusApplication).mcpManager.savedEndpoint().orEmpty())
+        }
+        val token = EditText(this).apply {
+            hint = "Bearer token (необязательно; оставь пустым для сохранённого)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        fields.addView(endpoint)
+        fields.addView(token)
+        AlertDialog.Builder(this)
+            .setTitle("Подключение MCP")
+            .setMessage("Поддерживается MCP Streamable HTTP по публичному HTTPS endpoint. Локальные адреса и HTTP запрещены.")
+            .setView(fields)
+            .setPositiveButton("Подключить") { _, _ ->
+                val address = endpoint.text.toString().trim()
+                val secret = token.text.toString().trim()
+                aiExecutor.execute {
+                    val result = try {
+                        val manager = (application as VirusApplication).mcpManager
+                        val tools = if (secret.isBlank() && address == manager.savedEndpoint()) {
+                            manager.connect()
+                        } else {
+                            manager.connect(address, secret.takeIf { it.isNotBlank() })
+                        }
+                        "MCP подключён. Обнаружено инструментов: ${tools.size}. Каждый вызов требует подтверждения."
+                    } catch (error: Exception) {
+                        "Не удалось подключить MCP: ${error.message ?: error.javaClass.simpleName}"
+                    }
+                    runOnUiThread { showMessage(result) }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showMcpToolsDialog() {
+        val tools = toolRegistry.descriptors().filter { it.id.startsWith("mcp.") }
+        if (tools.isEmpty()) {
+            showMessage("MCP-инструменты не подключены. Сначала подключи сервер.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Выбери MCP-инструмент")
+            .setItems(tools.map { "${it.id}\n${it.description.take(100)}" }.toTypedArray()) { _, index ->
+                val selected = tools[index]
+                val input = EditText(this).apply {
+                    hint = "{}"
+                    setText("{}")
+                    minLines = 3
+                    maxLines = 8
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(selected.id)
+                    .setMessage("Укажи JSON-объект аргументов. Сервер получит запрос только после подтверждения.")
+                    .setView(input)
+                    .setPositiveButton("Далее") { _, _ ->
+                        try {
+                            val json = JSONObject(input.text.toString())
+                            val args = linkedMapOf<String, String>()
+                            val keys = json.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                val value = json.get(key)
+                                args[key] = value.toString()
+                            }
+                            runConfirmedTool(selected.id, args, "Выполнить удалённый MCP-инструмент ${selected.id} с указанными аргументами?")
+                        } catch (error: Exception) {
+                            showMessage("Некорректный JSON: ${error.message}")
+                        }
+                    }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun showSkillCreateDialog() {
