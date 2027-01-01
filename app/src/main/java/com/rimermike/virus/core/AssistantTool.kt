@@ -1,10 +1,16 @@
 package com.rimermike.virus.core
 
-import org.json.JSONObject\nimport java.security.MessageDigest
+import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-data class AssistantToolDescriptor(\n    val id: String,\n    val description: String,\n    val risk: ActionRisk,\n    val inputSchema: JSONObject? = null\n)
+data class AssistantToolDescriptor(
+    val id: String,
+    val description: String,
+    val risk: ActionRisk,
+    val inputSchema: JSONObject? = null
+)
 data class ToolExecutionContext(val explicitlyConfirmed: Boolean = false)
 data class ToolExecutionResult(val success: Boolean, val message: String)
 
@@ -36,7 +42,8 @@ class PermissionGate(private val ttlMillis: Long = 60_000L, private val clock: (
     }
 
     private fun digest(arguments: Map<String, String>): String {
-        val canonical = arguments.toSortedMap().entries.joinToString("\n") { "${it.key}=${it.value}" }
+        val canonical = arguments.toSortedMap().entries.joinToString("
+") { "${it.key}=${it.value}" }
         return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }
@@ -52,7 +59,9 @@ class AssistantToolRegistry(private val permissionGate: PermissionGate = Permiss
         require(tools.putIfAbsent(id, tool) == null) { "Tool already registered: $id" }
     }
 
-    fun descriptors(): List<AssistantToolDescriptor> = tools.values.map { it.descriptor }.sortedBy { it.id }\n\n    fun unregister(id: String): Boolean = tools.remove(id) != null
+    fun descriptors(): List<AssistantToolDescriptor> = tools.values.map { it.descriptor }.sortedBy { it.id }
+
+    fun unregister(id: String): Boolean = tools.remove(id) != null
 
     /** Call only after explicit user confirmation of this exact destructive operation. */
     fun approve(id: String, arguments: Map<String, String>): ToolApproval? =
