@@ -335,8 +335,8 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_CREATE_FILE) {
             val body = pendingTextToSave
             pendingTextToSave = null
-            if (resultCode != RESULT_OK || data?.data == null || body == null) return
-            val uri = data.data!!
+            if (resultCode != RESULT_OK || body == null) return
+            val uri = data?.data ?: return
             AlertDialog.Builder(this)
                 .setTitle("Подтвердить сохранение")
                 .setMessage("VIRUS запишет подготовленный текст в выбранный документ. Если провайдер Android укажет на существующий файл, его содержимое может быть заменено. Продолжить?")
