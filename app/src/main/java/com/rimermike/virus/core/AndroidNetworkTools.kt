@@ -119,11 +119,27 @@ class AndroidDownloadTool(context: Context) : AssistantTool {
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
         val url = arguments["url"] ?: error("Не указан URL.")
         val validated = SafeNetwork.validateHttps(url)
-        val (status, body) = SafeNetwork.request(validated.toString(), SafeNetwork.MAX_DOWNLOAD_BYTES)
-        require(status in 200..299) { "Сервер вернул HTTP $status." }
+        val connection = SafeNetwork.open(validated)
+        val bytes = try {
+            val status = connection.responseCode
+            require(status in 200..299) { "Сервер вернул HTTP $status." }
+            val declared = connection.contentLengthLong
+            require(declared < 0 || declared <= SafeNetwork.MAX_DOWNLOAD_BYTES) { "Файл больше 10 МиБ." }
+            connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() + count <= SafeNetwork.MAX_DOWNLOAD_BYTES) { "Файл больше 10 МиБ." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+        } finally { connection.disconnect() }
         val dir = File(app.filesDir, "downloads").apply { mkdirs() }
         val file = File(dir, "download-${UUID.randomUUID()}.bin")
-        file.writeBytes(body.toByteArray(Charsets.ISO_8859_1))
+        file.writeBytes(bytes)
         ToolExecutionResult(true, "Загрузка завершена: ${file.name}, ${file.length()} байт. Файл сохранён во внутренней папке приложения; путь: ${file.absolutePath}")
     } catch (e: Exception) { ToolExecutionResult(false, "Загрузка не выполнена: ${e.message ?: e.javaClass.simpleName}") }
 }
