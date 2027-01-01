@@ -23,6 +23,14 @@ interface AssistantTool {
     val descriptor: AssistantToolDescriptor
 
     /**
+     * Reconciles an operation whose process may have stopped after its durable
+     * approval claim. Return null when the outcome cannot be proven safely.
+     * Implementations may retry only after proving that the exact operation
+     * was not applied and that its pinned preconditions still hold.
+     */
+    fun recoverInterruptedExecution(arguments: Map<String, String>): ToolExecutionResult? = null
+
+    /**
      * Adds immutable resource identity to the arguments shown in the approval
      * dialog. Implementations must fail closed at execute-time if that identity
      * no longer matches the selected resource.
@@ -93,6 +101,10 @@ class AssistantToolRegistry(private val permissionGate: PermissionGate = Permiss
 
     fun approve(id: String, arguments: Map<String, String>): ToolApproval? =
         tools[id]?.takeIf { it.requiresApproval(arguments) }?.let { permissionGate.approve(id, arguments) }
+
+    /** Attempts tool-specific recovery for a durably claimed operation. Null means unknown. */
+    fun recoverInterruptedExecution(id: String, arguments: Map<String, String>): ToolExecutionResult? =
+        tools[id]?.recoverInterruptedExecution(arguments)
 
     fun execute(id: String, arguments: Map<String, String>, approval: ToolApproval? = null): ToolExecutionResult {
         val tool = tools[id] ?: return ToolExecutionResult(false, "Инструмент не найден: $id")
