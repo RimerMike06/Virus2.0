@@ -3,7 +3,7 @@ package com.rimermike.virus.ai
 import org.json.JSONException
 import org.json.JSONObject
 
-data class TaskPlan(val title: String, val steps: List<String>, val cautions: List<String> = emptyList())
+data class TaskPlan(\n    val title: String,\n    val steps: List<String>,\n    val cautions: List<String> = emptyList(),\n    val successCriteria: String = "Все шаги выполнены и подтверждены результатами инструментов."\n)
 
 object TaskPlanParser {
     fun parse(raw: String): TaskPlan {
@@ -94,8 +94,8 @@ class TaskPlanner(private val provider: AiProviderClient) {
         val instructions = """
 Ты — планировщик задач VIRUS. Составь реалистичный план, но ничего не выполняй.
 Верни только один JSON-объект без Markdown и пояснений в формате:
-{"title":"Краткое название","steps":["Шаг 1","Шаг 2"],"cautions":["Ограничение или риск"]}
-От 2 до 6 конкретных шагов. Не утверждай, что действия уже выполнены.
+{"title":"Краткое название","successCriteria":"Как проверить итог","steps":["Шаг 1","Шаг 2"],"cautions":["Ограничение или риск"]}
+От 2 до 6 конкретных шагов. Добавь конкретный successCriteria, по которому можно проверить результат. Не утверждай, что действия уже выполнены.
 Если требуются недоступные инструменты, явно укажи это в cautions.
 Любое удаление или необратимое действие обозначь как требующее отдельного явного подтверждения пользователя.
 """.trimIndent()
@@ -113,7 +113,7 @@ class TaskPlanner(private val provider: AiProviderClient) {
             val repairPrompt = """
 Преобразуй исходный ответ в корректный JSON-объект плана VIRUS.
 Верни только JSON без Markdown и пояснений, строго с полями:
-{"title":"Краткое название","steps":["Шаг 1","Шаг 2"],"cautions":[]}
+{"title":"Краткое название","successCriteria":"Как проверить итог","steps":["Шаг 1","Шаг 2"],"cautions":[]}
 Сохрани смысл исходного ответа. Если из него нельзя извлечь конкретный план,
 создай краткий безопасный план на основе исходной задачи. Не утверждай, что действия выполнены.
 Исходная задача: $normalized
