@@ -50,6 +50,9 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         if (listOf("диагностика сети", "проверь интернет соединение", "проверь подключение к интернету").any(lower::contains)) {
             requested["network.diagnostics"] = emptyMap()
         }
+        if (listOf("проверь wifi", "проверь wi-fi", "состояние wifi", "состояние wi-fi", "включен ли wifi", "включён ли wifi").any(lower::contains)) {
+            requested["network.wifi"] = mapOf("action" to "get")
+        }
         if (listOf("покажи содержимое папки", "покажи файлы", "список файлов", "содержимое рабочей папки", "покажи папку").any(lower::contains)) {
             requested["android.file_list"] = emptyMap()
         }
