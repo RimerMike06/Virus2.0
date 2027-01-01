@@ -42,7 +42,7 @@ class PermissionGate(private val ttlMillis: Long = 60_000L, private val clock: (
     }
 }
 
-/** Ordinary actions need no extra confirmation. Delete/replace operations require a fresh, one-use UI approval. */
+/** Non-SAFE actions require a fresh, one-use approval bound to the exact arguments. */
 class AssistantToolRegistry(private val permissionGate: PermissionGate = PermissionGate()) {
     private val tools = ConcurrentHashMap<String, AssistantTool>()
 
@@ -56,16 +56,16 @@ class AssistantToolRegistry(private val permissionGate: PermissionGate = Permiss
 
     /** Call only after explicit user confirmation of this exact destructive operation. */
     fun approve(id: String, arguments: Map<String, String>): ToolApproval? =
-        tools[id]?.takeIf { it.descriptor.risk == ActionRisk.DESTRUCTIVE }?.let { permissionGate.approve(id, arguments) }
+        tools[id]?.takeIf { it.descriptor.risk != ActionRisk.SAFE }?.let { permissionGate.approve(id, arguments) }
 
     fun execute(id: String, arguments: Map<String, String>, approval: ToolApproval? = null): ToolExecutionResult {
         val tool = tools[id] ?: return ToolExecutionResult(false, "Инструмент не найден: $id")
-        val destructive = tool.descriptor.risk == ActionRisk.DESTRUCTIVE
-        if (destructive && !permissionGate.consume(approval, id, arguments)) {
-            return ToolExecutionResult(false, "Операция отменена: требуется отдельное подтверждение удаления или замены конкретного объекта.")
+        val requiresApproval = tool.descriptor.risk != ActionRisk.SAFE
+        if (requiresApproval && !permissionGate.consume(approval, id, arguments)) {
+            return ToolExecutionResult(false, "Операция отменена: требуется отдельное одноразовое подтверждение именно этого действия.")
         }
         return try {
-            tool.execute(arguments, ToolExecutionContext(explicitlyConfirmed = destructive))
+            tool.execute(arguments, ToolExecutionContext(explicitlyConfirmed = requiresApproval))
         } catch (error: Exception) {
             ToolExecutionResult(false, "Ошибка инструмента: " + (error.message ?: "неизвестная ошибка"))
         }
