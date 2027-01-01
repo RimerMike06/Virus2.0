@@ -32,12 +32,20 @@ class AiAssistantEngine(
         val answer = if (tools == null || descriptors.isEmpty()) {
             provider.sendConversation(systemPrompt, context)
         } else {
-            runToolConversation(
+            val toolOutcome = runToolConversation(
                 systemPrompt,
                 context.map { ProviderMessage(it.role, it.content) },
                 tools,
                 ToolKnowledgeCatalog.providerDefinitions(descriptors)
-            ).answer
+            )
+            if (toolOutcome.answer.contains("не принял формат запроса с инструментами", ignoreCase = true)) {
+                provider.sendConversation(
+                    systemPrompt + "\\n\\nВызов инструментов недоступен у подключённых провайдеров. Отвечай только текстом и не утверждай, что выполнял действия.",
+                    context
+                )
+            } else {
+                toolOutcome.answer
+            }
         }
 
         if (isProviderError(answer)) return AssistantReply(answer, previous)
