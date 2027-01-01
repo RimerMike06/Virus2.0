@@ -187,6 +187,39 @@ class AndroidUploadTool(context: Context) : AssistantTool {
     }
 }
 
+class AndroidWifiTool(context: Context) : AssistantTool {
+    private val app = context.applicationContext
+    override val descriptor = AssistantToolDescriptor(
+        "network.wifi",
+        "Read Wi-Fi radio and active connection state, or open Android Wi-Fi settings. Android controls Wi-Fi toggles on modern versions.",
+        ActionRisk.SAFE
+    )
+
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        return try {
+            if (arguments["action"]?.lowercase() == "open") {
+                app.startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return ToolExecutionResult(true, "Открыты настройки Wi-Fi Android. Подключение и включение сети выполняются пользователем.")
+            }
+            val wifi = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+            val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val capabilities = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+            val radio = when (wifi.wifiState) {
+                android.net.wifi.WifiManager.WIFI_STATE_ENABLED -> "включён"
+                android.net.wifi.WifiManager.WIFI_STATE_DISABLED -> "выключен"
+                android.net.wifi.WifiManager.WIFI_STATE_ENABLING -> "включается"
+                android.net.wifi.WifiManager.WIFI_STATE_DISABLING -> "выключается"
+                else -> "неизвестно"
+            }
+            val active = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            ToolExecutionResult(true, "Wi-Fi-модуль: $radio.\nАктивное подключение использует Wi-Fi: $active.\nПроверка не читает SSID или BSSID и не меняет состояние сети.")
+        } catch (e: Exception) {
+            ToolExecutionResult(false, "Не удалось проверить Wi-Fi: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+}
+
 class AndroidNetworkDiagnosticsTool(private val context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor("network.diagnostics", "Report Android connectivity transports and validated internet capability.", ActionRisk.SAFE)
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -216,5 +249,6 @@ object AndroidNetworkToolPack {
         registry.register(AndroidDownloadTool(context))
         registry.register(AndroidUploadTool(context))
         registry.register(AndroidNetworkDiagnosticsTool(context))
+        registry.register(AndroidWifiTool(context))
     }
 }
