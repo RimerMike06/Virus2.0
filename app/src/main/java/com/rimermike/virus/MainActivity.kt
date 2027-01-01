@@ -452,25 +452,25 @@ class MainActivity : Activity() {
                     }.eachCount()
                     val report = buildString {
                         append("Ошибок в памяти: ").append(diagnostics.totalEntries)
-                        append("\\nПовторяющиеся паттерны: ").append(diagnostics.recurringPatterns.size)
+                        append("\nПовторяющиеся паттерны: ").append(diagnostics.recurringPatterns.size)
                         diagnostics.recurringPatterns.take(8).forEach { pattern ->
-                            append("\\n\\n• ").append(pattern.stage.name).append(" / ").append(pattern.kind.name)
+                            append("\n\n• ").append(pattern.stage.name).append(" / ").append(pattern.kind.name)
                             append(" — ").append(pattern.occurrences).append(" наблюдений")
-                            append("\\nРекомендация: ").append(pattern.recommendation)
+                            append("\nРекомендация: ").append(pattern.recommendation)
                         }
-                        append("\\n\\nПоследние диагностические гипотезы:")
+                        append("\n\nПоследние диагностические гипотезы:")
                         diagnostics.hypotheses.values.toList().takeLast(5).forEach { hypothesis ->
-                            append("\\n• ").append(hypothesis.category.name)
+                            append("\n• ").append(hypothesis.category.name)
                                 .append(" (уверенность ").append(hypothesis.confidence).append("%)")
                                 .append(if (hypothesis.verified) " — подтверждено" else " — гипотеза")
                         }
-                        append("\\n\\nЗаписей в Learning Memory: ").append(knowledge.size)
+                        append("\n\nЗаписей в Learning Memory: ").append(knowledge.size)
                         if (statuses.isNotEmpty()) {
                             statuses.forEach { (status, count) ->
-                                append("\\n• ").append(status.name).append(": ").append(count)
+                                append("\n• ").append(status.name).append(": ").append(count)
                             }
                         }
-                        append("\\n\\nПользовательское подтверждение не означает независимую проверку фактов.")
+                        append("\n\nПользовательское подтверждение не означает независимую проверку фактов.")
                     }
                     runOnUiThread {
                         AlertDialog.Builder(this@MainActivity)
