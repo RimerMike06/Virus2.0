@@ -116,7 +116,7 @@ class AndroidCreateTextFileTool(context: Context) : AssistantTool {
             app.contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
                 it.write(text)
             } ?: return ToolExecutionResult(false, "Android не предоставил поток для записи документа.")
-            ToolExecutionResult(true, "Текстовый документ успешно сохранён (0 символов).")
+            ToolExecutionResult(true, "Текстовый документ успешно сохранён (${text.length} символов).")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Ошибка сохранения документа: ${e.message ?: e.javaClass.simpleName}")
         }
