@@ -279,15 +279,8 @@ class McpRemoteAssistantTool(
                     "number" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }
                         ?: throw IllegalArgumentException("Параметр $key должен быть конечным числом.")
                     "boolean" -> value.toBooleanStrictOrNull() ?: throw IllegalArgumentException("Параметр $key должен быть true или false.")
-                    "object", "array" -> {
-                        val tokener = org.json.JSONTokener(value)
-                        val item = tokener.nextValue()
-                        require(!tokener.more()) { "Параметр $key содержит лишние данные после JSON." }
-                        require((type == "object" && item is JSONObject) || (type == "array" && item is JSONArray)) {
-                            "Параметр $key должен быть JSON-типом $type."
-                        }
-                        item
-                    }
+                    "object" -> JSONObject(value)
+                    "array" -> JSONArray(value)
                     "string", "" -> value
                     else -> throw IllegalArgumentException("MCP-схема использует неподдерживаемый тип $type для $key.")
                 }
