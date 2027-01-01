@@ -334,8 +334,10 @@ private class AndroidSafWorkspace(context: Context) {
             if (paths.isEmpty() || paths.size != pinned.size || paths.size != identities.size) return null
             val current = paths.map { path -> runCatching { find(path, tree) }.getOrNull() }
             when {
-                current.all { it == null } ->
-                    ToolExecutionResult(true, "Все объекты из подтверждённого списка отсутствуют; удаление завершено.")
+                // Missing paths do not prove that this operation deleted the objects:
+                // another app or user may have moved/deleted them after approval.
+                // Without a durable per-object deletion receipt, keep the outcome unknown.
+                current.all { it == null } -> null
                 current.all { it != null } && current.indices.all { i ->
                     sameDocumentId(current[i]!!, pinned[i]) && resourceIdentity(current[i]!!) == identities[i]
                 } -> {
