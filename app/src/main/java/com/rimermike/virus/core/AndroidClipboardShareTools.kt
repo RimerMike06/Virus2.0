@@ -92,7 +92,7 @@ class AndroidShareSelectedFileTool(context: Context) : AssistantTool {
         val uri = Uri.parse(raw)
         val bytes = app.contentResolver.openInputStream(uri)?.use {
             ApprovalResourceFingerprint.readBounded(it)
-        } ?: return arguments
+        } ?: error("Не удалось прочитать выбранный документ для подтверждения.")
         val name = uri.lastPathSegment?.substringAfterLast('/')?.take(160) ?: "Документ"
         return arguments + mapOf(
             "__virus_resource_uri" to raw,
