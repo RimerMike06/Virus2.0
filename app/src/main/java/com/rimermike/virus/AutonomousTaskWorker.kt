@@ -18,6 +18,9 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.rimermike.virus.core.AutonomousTaskStatus
 import com.rimermike.virus.ai.StrategyOutcome
+import com.rimermike.virus.ai.ErrorAnalysisStore
+import com.rimermike.virus.ai.ErrorStage
+import com.rimermike.virus.ai.ErrorKind
 import java.util.concurrent.TimeUnit
 
 /** Resumes a persisted task in a process-independent WorkManager job. */
