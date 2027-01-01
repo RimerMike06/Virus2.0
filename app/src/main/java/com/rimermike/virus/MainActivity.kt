@@ -28,6 +28,7 @@ import com.rimermike.virus.core.AndroidFileToolPack
 import com.rimermike.virus.core.AndroidSelectedFileTool
 import com.rimermike.virus.core.AndroidNetworkToolPack
 import com.rimermike.virus.core.AndroidDeviceControlToolPack
+import com.rimermike.virus.core.AndroidFileManagerToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import java.util.concurrent.Executors
 
@@ -36,6 +37,7 @@ class MainActivity : Activity() {
         private const val REQUEST_READ_FILE = 4102
         private const val REQUEST_CREATE_FILE = 4103
         private const val REQUEST_DELETE_FILE = 4104
+        private const val REQUEST_SELECT_FILE_TREE = 4105
     }
     private var pendingTextToSave: String? = null
     private val pageColor = Color.rgb(13, 18, 28)
@@ -292,6 +294,80 @@ class MainActivity : Activity() {
             }
         })
         toolsPanel.addView(Button(this).apply {
+            text = "Выбрать рабочую папку файлового менеджера"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                startActivityForResult(intent, REQUEST_SELECT_FILE_TREE)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Показать содержимое рабочей папки"
+            setOnClickListener {
+                val result = toolRegistry.execute("android.file_list", emptyMap())
+                showMessage(result.message)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Создать папку"
+            setOnClickListener {
+                showFileOperationFields("Создать папку", listOf("Имя новой папки", "Родительский путь (пусто — корень)")) { values ->
+                    runConfirmedFileOperation("android.folder_create", mapOf("name" to values[0], "parent" to values[1]), "Создать папку?")
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Переименовать файл или папку"
+            setOnClickListener {
+                showFileOperationFields("Переименовать", listOf("Текущий относительный путь", "Новое имя")) { values ->
+                    runConfirmedFileOperation("android.file_rename", mapOf("path" to values[0], "name" to values[1]), "Переименовать выбранный объект?")
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Копировать файл или папку"
+            setOnClickListener {
+                showFileOperationFields("Копировать", listOf("Исходный относительный путь", "Папка назначения", "Новое имя копии (необязательно)")) { values ->
+                    val args = mapOf("source" to values[0], "destination" to values[1], "name" to values[2])
+                    runConfirmedFileOperation("android.file_copy", args, "Создать копию выбранного объекта?")
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Переместить файл или папку"
+            setOnClickListener {
+                showFileOperationFields("Переместить", listOf("Исходный относительный путь", "Папка назначения")) { values ->
+                    runConfirmedFileOperation("android.file_move", mapOf("source" to values[0], "destination" to values[1]), "Переместить выбранный объект?")
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Поиск файла или папки"
+            setOnClickListener {
+                showFileOperationFields("Поиск по имени", listOf("Часть имени")) { values ->
+                    val result = toolRegistry.execute("android.file_search", mapOf("query" to values[0]))
+                    showMessage(result.message)
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Пакетное удаление"
+            setOnClickListener {
+                val input = EditText(this@MainActivity).apply {
+                    hint = "Один относительный путь на строку"
+                    minLines = 4
+                    maxLines = 8
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                }
+                AlertDialog.Builder(this@MainActivity).setTitle("Пакетное удаление")
+                    .setMessage("Укажи от 1 до 50 точных относительных путей внутри выбранной рабочей папки.")
+                    .setView(input)
+                    .setPositiveButton("Далее") { _, _ ->
+                        val args = mapOf("paths" to input.text.toString())
+                        runConfirmedFileOperation("android.file_batch_delete", args, "Удалить все перечисленные объекты? Это действие может быть необратимым.")
+                    }.setNegativeButton("Отмена", null).show()
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
             text = "Открыть интернет-адрес"
             setOnClickListener {
                 val urlInput = EditText(this@MainActivity).apply {
@@ -344,9 +420,46 @@ class MainActivity : Activity() {
         refreshProviderStatus()
     }
 
+    private fun showFileOperationFields(title: String, hints: List<String>, onSubmit: (List<String>) -> Unit) {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val inputs = hints.map { hint ->
+            EditText(this).apply {
+                this.hint = hint
+                setSingleLine(true)
+            }.also(fields::addView)
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(fields)
+            .setPositiveButton("Далее") { _, _ -> onSubmit(inputs.map { it.text?.toString()?.trim().orEmpty() }) }
+            .setNegativeButton("Отмена", null).show()
+    }
+
+    private fun runConfirmedFileOperation(toolId: String, arguments: Map<String, String>, prompt: String) {
+        AlertDialog.Builder(this).setTitle("Подтверждение операции").setMessage(prompt)
+            .setPositiveButton("Подтвердить") { _, _ ->
+                val approval = toolRegistry.approve(toolId, arguments)
+                if (approval == null) {
+                    showMessage("Не удалось получить одноразовое подтверждение операции.")
+                    return@setPositiveButton
+                }
+                aiExecutor.execute {
+                    val result = toolRegistry.execute(toolId, arguments, approval)
+                    runOnUiThread { showMessage(result.message) }
+                }
+            }.setNegativeButton("Отмена", null).show()
+    }
+
     @Deprecated("Uses the platform document picker result for broad API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_SELECT_FILE_TREE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            AndroidFileManagerToolPack.rememberTree(this, uri, data.flags)
+            showMessage("Рабочая папка выбрана: " + uri.lastPathSegment.orEmpty())
+            return
+        }
         if (requestCode == REQUEST_DELETE_FILE) {
             if (resultCode != RESULT_OK) return
             val uri = data?.data ?: return
