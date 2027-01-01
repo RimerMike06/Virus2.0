@@ -25,6 +25,8 @@ import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AndroidToolPack
 import com.rimermike.virus.core.AndroidManagementToolPack
 import com.rimermike.virus.core.AndroidAppManagementToolPack
+import com.rimermike.virus.core.AndroidNotificationTool
+import com.rimermike.virus.core.AndroidDoNotDisturbTool
 import com.rimermike.virus.core.AndroidFileToolPack
 import com.rimermike.virus.core.AndroidSelectedFileTool
 import com.rimermike.virus.core.AndroidNetworkToolPack
@@ -57,6 +59,8 @@ class MainActivity : Activity() {
         AndroidToolPack.registerInto(this, applicationContext)
         AndroidManagementToolPack.registerInto(this, applicationContext)
         AndroidAppManagementToolPack.registerInto(this, applicationContext)
+        register(AndroidNotificationTool(applicationContext))
+        register(AndroidDoNotDisturbTool(applicationContext))
         AndroidDeviceControlToolPack.registerInto(this, applicationContext)
         AndroidFileToolPack.registerInto(this, applicationContext)
         AndroidNetworkToolPack.registerInto(this, applicationContext)
@@ -326,6 +330,36 @@ class MainActivity : Activity() {
                             showMessage(result.message)
                         }
                         .setNegativeButton("Отмена", null).show()
+                }
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Проверить уведомления VIRUS"
+            setOnClickListener {
+                val result = toolRegistry.execute("android.notifications", mapOf("action" to "get"))
+                showMessage(result.message)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Открыть настройки уведомлений"
+            setOnClickListener {
+                val result = toolRegistry.execute("android.notifications", mapOf("action" to "open"))
+                showMessage(result.message)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Проверить режим «Не беспокоить»"
+            setOnClickListener {
+                val result = toolRegistry.execute("android.dnd", emptyMap())
+                showMessage(result.message)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
+            text = "Изменить режим «Не беспокоить»"
+            setOnClickListener {
+                showFileOperationFields("Режим «Не беспокоить»", listOf("off / priority / alarms / none")) { values ->
+                    val result = toolRegistry.execute("android.dnd", mapOf("mode" to values[0]))
+                    showMessage(result.message)
                 }
             }
         })
