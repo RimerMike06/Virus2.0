@@ -448,6 +448,7 @@ class CodeWorkshopPanel(
             val state = when {
                 snapshot.restoredAtMillis != null -> if (current?.revision == snapshot.restoredRevision) "Операция отменена: исходная версия всё ещё на месте." else "Операция ранее отменена, но файл после этого снова изменился."
                 current == null -> "Файл недоступен. Автоматическое восстановление заблокировано."
+                current.content == snapshot.originalContent && snapshot.operationKind == "BATCH" -> "Исходное содержимое уже на месте. Оно будет учтено при общей отмене пакетной операции." 
                 current.content == snapshot.originalContent -> "Исходное содержимое уже на месте. Снимок можно удалить."
                 snapshot.appliedRevision == null -> "Результат записи не был зафиксирован. Состояние неоднозначно; автоматический откат запрещён."
                 current.revision == snapshot.appliedRevision -> "Ревизия совпадает. Можно безопасно подготовить восстановление."
