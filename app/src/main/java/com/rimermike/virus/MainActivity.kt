@@ -1776,12 +1776,16 @@ class MainActivity : Activity() {
             .setItems(projects.map { it.name }.toTypedArray()) { _, index ->
                 val project = projects[index]
                 try {
-                    val entries = app.projectWorkspaceProvider.listEntries(project)
-                    val preview = entries.take(80).joinToString("\n") { entry ->
-                        (if (entry.isDirectory) "📁 " else "📄 ") + entry.relativePath
-                    }.ifBlank { "Папка проекта пока пуста." }
-                    val suffix = if (entries.size > 80) "\n…и ещё ${entries.size - 80} объектов." else ""
-                    showMessage("Проект: ${project.name}\nТип: ${project.projectKind}\n\n$preview$suffix")
+                    val report = app.projectUnderstanding.inspect(project)
+                    val inspectedAt = System.currentTimeMillis()
+                    val updated = project.copy(
+                        projectKind = report.detectedKind,
+                        updatedAtMillis = inspectedAt,
+                        lastInspectedAtMillis = inspectedAt
+                    )
+                    app.projectWorkspaceStore.save(updated)
+                    showMessage("Анализ проекта: ${project.name}\n\n${report.renderSummary()}")
+                }
                 } catch (error: Exception) {
                     showMessage("Не удалось открыть проект «${project.name}»: ${error.message ?: error.javaClass.simpleName}")
                 }
