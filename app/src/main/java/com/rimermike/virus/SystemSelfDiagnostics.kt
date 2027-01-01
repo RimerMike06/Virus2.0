@@ -31,6 +31,7 @@ object SystemSelfDiagnostics {
         val descriptors = registry.descriptors().associateBy { it.id }
         val probes = listOf(
             Probe("android.device_info", label = "Device and VIRUS version"),
+            Probe("android.app_info", mapOf("app" to context.packageName), "Installed VIRUS package metadata"),
             Probe("android.battery", label = "Battery"),
             Probe("android.memory", label = "RAM"),
             Probe("android.storage", label = "Internal storage"),
