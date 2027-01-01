@@ -51,7 +51,11 @@ object ToolKnowledgeCatalog {
         "android.network" to "Аргументы не нужны. Читает активный транспорт и системные возможности подключения; не раскрывает пароль Wi-Fi.",
         "android.notifications" to "action=get (по умолчанию) читает, разрешены ли уведомления VIRUS. action=open открывает настройки уведомлений для package (необязательно; по умолчанию VIRUS).",
         "android.dnd" to "mode=get (по умолчанию) читает режим «Не беспокоить». Для изменения mode использует off, priority, alarms или none; может потребоваться специальный доступ Android.",
-        "terminal.read_only" to "Параметр command: одна разрешённая read-only команда в изолированной рабочей папке VIRUS (например pwd, ls, find, cat, head, tail, grep, stat, wc, du, date, uname, getprop, df, ps, id, help). Это не полноценный shell; команды и вывод ограничены."
+        "terminal.read_only" to "Параметр command: одна разрешённая read-only команда в изолированной рабочей папке VIRUS (например pwd, ls, find, cat, head, tail, grep, stat, wc, du, date, uname, getprop, df, ps, id, help). Это не полноценный shell; команды и вывод ограничены.",
+        "android.screen_tree" to "Аргументы не нужны. Читает дерево видимых элементов активного окна (текст, описания, ID, кликабельность и координаты). Требует вручную включённую службу специальных возможностей и отдельное подтверждение, поскольку экран может содержать личные данные.",
+        "android.screen_screenshot" to "Аргументы не нужны. Делает снимок текущего дисплея через Accessibility API Android 11+ и сохраняет PNG в приватный кэш VIRUS. Требует включённую службу и отдельное подтверждение. Это пока только захват изображения: визуальное понимание моделью ещё не подключено.",
+        "android.screen_tap" to "Параметр text: видимый текст или content description элемента. Выполняет ACTION_CLICK для найденного элемента или его кликабельного родителя. Требует отдельное подтверждение.",
+        "android.screen_swipe" to "Параметры x1, y1, x2, y2: координаты в пикселях; duration_ms: длительность 100–1500 мс. Выполняет подтверждённый свайп. Координаты ограничены размерами экрана."
     )
 
     internal val documentedToolIds: Set<String> get() = usage.keys
@@ -59,7 +63,7 @@ object ToolKnowledgeCatalog {
     private val functionArgumentNames = listOf(
         "app", "section", "uri", "text", "stream", "action", "level", "mode",
         "content", "path", "parent", "name", "source", "destination", "query",
-        "paths", "url", "package", "command"
+        "paths", "url", "package", "command", "x1", "y1", "x2", "y2", "duration_ms"
     )
 
     private val automaticReadOnlyTools = setOf(
@@ -158,7 +162,7 @@ object ToolKnowledgeCatalog {
         appendLine()
         appendLine("ПРАВИЛА ИСПОЛЬЗОВАНИЯ КАТАЛОГА")
         appendLine("- Каталог описывает возможности, но сам по себе не запускает инструменты и не предоставляет разрешения.")
-        appendLine("- risk=DESTRUCTIVE означает, что реестр требует отдельного подтверждения именно этой операции. Не пытайся обходить это требование.")
+        appendLine("- risk=REQUIRES_CONFIRMATION и risk=DESTRUCTIVE требуют отдельного одноразового подтверждения именно этой операции. Не пытайся обходить это требование.")
         appendLine("- risk=SAFE — текущая метка реестра, а не гарантия отсутствия побочных эффектов. Открытие экранов, изменение громкости/яркости/режима звонка, запись в буфер, сетевые запросы и передача файлов всё равно требуют ясного намерения пользователя.")
         appendLine("- Android может отдельно показать системный запрос или потребовать разрешение. Не утверждай, что действие завершено, пока инструмент не вернул результат.")
         appendLine("- SAF-файловые операции ограничены папкой, которую пользователь выбрал в Android. Не заявляй доступ ко всему хранилищу.")
