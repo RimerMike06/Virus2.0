@@ -36,13 +36,13 @@ class AndroidVolumeTool(context: Context) : AssistantTool {
                 val target = (percent * max / 100.0).toInt().coerceIn(0, max)
                 audio.setStreamVolume(stream, target, 0)
                 val actual = audio.getStreamVolume(stream) * 100 / max
-                ToolExecutionResult(true, "Громкость «$name» установлена: $actual% (уровень \${audio.getStreamVolume(stream)} из $max).")
+                ToolExecutionResult(true, "Громкость «$name» установлена: $actual% (уровень ${audio.getStreamVolume(stream)} из $max).")
             } else {
                 val current = audio.getStreamVolume(stream)
-                ToolExecutionResult(true, "Громкость «$name»: \${current * 100 / max}% (уровень $current из $max).")
+                ToolExecutionResult(true, "Громкость «$name»: ${current * 100 / max}% (уровень $current из $max).")
             }
         } catch (e: Exception) {
-            ToolExecutionResult(false, "Не удалось изменить громкость: \${e.message ?: e.javaClass.simpleName}")
+            ToolExecutionResult(false, "Не удалось изменить громкость: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 }
@@ -55,13 +55,13 @@ class AndroidBrightnessTool(context: Context) : AssistantTool {
         return try {
             if (arguments["action"]?.lowercase(Locale.ROOT) != "set") {
                 val value = Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
-                return ToolExecutionResult(true, "Текущая системная яркость: \${value * 100 / 255}%.")
+                return ToolExecutionResult(true, "Текущая системная яркость: ${value * 100 / 255}%.")
             }
             val percent = arguments["level"]?.toIntOrNull()
                 ?: return ToolExecutionResult(false, "Укажи яркость в процентах от 0 до 100.")
             if (percent !in 0..100) return ToolExecutionResult(false, "Яркость должна быть от 0 до 100%.")
             if (!Settings.System.canWrite(app)) {
-                app.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:\${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                app.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return ToolExecutionResult(false, "Android открыл разрешение «Изменение системных настроек». Разреши его для VIRUS и повтори команду.")
             }
             val raw = (percent * 255 / 100.0).toInt().coerceIn(0, 255)
@@ -70,7 +70,7 @@ class AndroidBrightnessTool(context: Context) : AssistantTool {
             if (!saved) ToolExecutionResult(false, "Android не сохранил значение яркости.")
             else ToolExecutionResult(true, "Системная яркость установлена: $percent%.")
         } catch (e: Exception) {
-            ToolExecutionResult(false, "Не удалось изменить яркость: \${e.message ?: e.javaClass.simpleName}")
+            ToolExecutionResult(false, "Не удалось изменить яркость: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 }
@@ -105,7 +105,7 @@ class AndroidSoundModeTool(context: Context) : AssistantTool {
             audio.ringerMode = mode
             ToolExecutionResult(true, "Режим звонка изменён: $requested.")
         } catch (e: Exception) {
-            ToolExecutionResult(false, "Не удалось изменить режим звука: \${e.message ?: e.javaClass.simpleName}")
+            ToolExecutionResult(false, "Не удалось изменить режим звука: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 }
