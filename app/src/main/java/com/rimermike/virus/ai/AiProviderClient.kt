@@ -22,7 +22,7 @@ data class ProviderMessage(
     val toolCallId: String? = null
 )
 
-data class ProviderToolCall(val id: String, val functionName: String, val arguments: JSONObject)
+data class ProviderToolCall(val id: String, val functionName: String, val arguments: JSONObject, val argumentsValid: Boolean = true)
 data class ProviderResponse(val content: String, val toolCalls: List<ProviderToolCall>)
 
 /** Provider-neutral OpenAI-compatible gateway with ordered fallback and optional function calling. */
@@ -156,8 +156,8 @@ class AiProviderClient(private val credentials: ApiCredentialStore) {
             val name = function.optString("name")
             val rawArgs = function.optString("arguments", "{}")
             if (name.isBlank()) continue
-            val args = try { JSONObject(rawArgs) } catch (_: Exception) { JSONObject() }
-            calls += ProviderToolCall(call.optString("id"), name, args)
+            val parsed = try { JSONObject(rawArgs) to true } catch (_: Exception) { JSONObject() to false }
+            calls += ProviderToolCall(call.optString("id"), name, parsed.first, parsed.second)
         }
         return ProviderResponse(message.optString("content"), calls)
     }
