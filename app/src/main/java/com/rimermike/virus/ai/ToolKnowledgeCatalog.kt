@@ -55,7 +55,8 @@ object ToolKnowledgeCatalog {
         "android.screen_tree" to "Аргументы не нужны. Читает дерево видимых элементов активного окна (текст, описания, ID, кликабельность и координаты). Требует вручную включённую службу специальных возможностей и отдельное подтверждение, поскольку экран может содержать личные данные.",
         "android.screen_screenshot" to "Аргументы не нужны. Делает снимок текущего дисплея через Accessibility API Android 11+ и сохраняет PNG в приватный кэш VIRUS. Требует включённую службу и отдельное подтверждение. Это пока только захват изображения: визуальное понимание моделью ещё не подключено.",
         "android.screen_tap" to "Параметр text: видимый текст или content description элемента. Выполняет ACTION_CLICK для найденного элемента или его кликабельного родителя. Требует отдельное подтверждение.",
-        "android.screen_swipe" to "Параметры x1, y1, x2, y2: координаты в пикселях; duration_ms: длительность 100–1500 мс. Выполняет подтверждённый свайп. Координаты ограничены размерами экрана."
+        "android.screen_swipe" to "Параметры x1, y1, x2, y2: координаты в пикселях; duration_ms: длительность 100–1500 мс. Выполняет подтверждённый свайп. Координаты ограничены размерами экрана.",
+        "android.screen_analyze" to "Параметр prompt необязателен. Анализирует последний снимок экрана выбранным ИИ-провайдером с поддержкой изображений. Передача изображения за пределы устройства выполняется только после отдельного подтверждения. Автоматический fallback на другой провайдер не используется."
     )
 
     internal val documentedToolIds: Set<String> get() = usage.keys
@@ -63,7 +64,7 @@ object ToolKnowledgeCatalog {
     private val functionArgumentNames = listOf(
         "app", "section", "uri", "text", "stream", "action", "level", "mode",
         "content", "path", "parent", "name", "source", "destination", "query",
-        "paths", "url", "package", "command", "x1", "y1", "x2", "y2", "duration_ms"
+        "paths", "url", "package", "command", "x1", "y1", "x2", "y2", "duration_ms", "prompt"
     )
 
     private val automaticReadOnlyTools = setOf(
