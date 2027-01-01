@@ -9,11 +9,18 @@ import org.json.JSONObject
 
 data class AssistantReply(val answer: String, val conversation: List<ChatMessage>)
 
+private data class PendingToolProposal(
+    val toolId: String,
+    val description: String,
+    val arguments: Map<String, String>
+)
+
 private data class ToolConversationOutcome(
     val answer: String,
     val executedTools: Int = 0,
     val failedTools: Int = 0,
-    val blockedTools: Int = 0
+    val blockedTools: Int = 0,
+    val pendingProposal: PendingToolProposal? = null
 )
 
 /** Provider gateway, tool execution and local conversation memory. */
@@ -77,8 +84,18 @@ class AiAssistantEngine(
             buildSystemPrompt(descriptors, step.instruction),
             listOf(ProviderMessage("user", prompt)),
             tools,
-            ToolKnowledgeCatalog.providerDefinitions(descriptors)
+            ToolKnowledgeCatalog.providerDefinitions(descriptors),
+            captureApprovalProposal = true
         )
+        outcome.pendingProposal?.let { proposal ->
+            val encoded = JSONObject()
+                .put("__virus_pending_tool_approval", true)
+                .put("toolId", proposal.toolId)
+                .put("description", proposal.description)
+                .put("arguments", JSONObject(proposal.arguments))
+                .toString()
+            return StepExecutionResult(false, encoded, waitingForApproval = true)
+        }
         return when {
             isProviderError(outcome.answer) ->
                 StepExecutionResult(false, outcome.answer, retryable = true)
@@ -108,13 +125,15 @@ class AiAssistantEngine(
         systemPrompt: String,
         messages: List<ProviderMessage>,
         registry: AssistantToolRegistry,
-        definitions: List<ProviderToolDefinition>
+        definitions: List<ProviderToolDefinition>,
+        captureApprovalProposal: Boolean = false
     ): ToolConversationOutcome {
         val conversation = messages.toMutableList()
         val userIntent = messages.lastOrNull()?.content.orEmpty()
         var executed = 0
         var failed = 0
         var blocked = 0
+        var pendingProposal: PendingToolProposal? = null
         repeat(MAX_TOOL_ROUNDS) {
             val response = provider.sendWithTools(systemPrompt, conversation, definitions)
             if (isProviderError(response.content) && response.toolCalls.isEmpty()) {
@@ -160,8 +179,15 @@ class AiAssistantEngine(
                         "Инструмент не запущен: неизвестное имя функции."
                     }
                     !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk, userIntent) -> {
-                        blocked++
-                        "Инструмент $toolId не запускался. Автоматический режим пока разрешает только проверенные read-only операции; для остальных действий требуется отдельный пользовательский сценарий подтверждения."
+                        if (captureApprovalProposal && response.toolCalls.size == 1 &&
+                            descriptor.risk != com.rimermike.virus.core.ActionRisk.SAFE) {
+                            pendingProposal = PendingToolProposal(toolId, descriptor.description, args)
+                            blocked++
+                            "Операция ожидает явного подтверждения пользователя."
+                        } else {
+                            blocked++
+                            "Инструмент $toolId не запускался. Автоматический режим разрешает только проверенные read-only операции; остальные действия требуют отдельного подтверждения."
+                        }
                     }
                     else -> registry.execute(toolId, args).let {
                         if (it.success) {
@@ -177,6 +203,15 @@ class AiAssistantEngine(
                     role = "tool",
                     content = result.take(MAX_TOOL_RESULT_CHARS),
                     toolCallId = call.id
+                )
+            }
+            pendingProposal?.let { proposal ->
+                return ToolConversationOutcome(
+                    answer = "Ожидается подтверждение операции " + proposal.toolId + ".",
+                    executedTools = executed,
+                    failedTools = failed,
+                    blockedTools = blocked,
+                    pendingProposal = proposal
                 )
             }
             if (response.toolCalls.size > MAX_TOOL_CALLS_PER_ROUND) {
