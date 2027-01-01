@@ -19,6 +19,11 @@ class TerminalCommandRunnerTest {
         assertTrue(runner.run("touch new-file").contains("не разрешена"))
     }
 
+    @Test fun confinesFileCommandsToTerminalWorkspace() {
+        assertTrue(runner.run("cat ../outside.txt").contains("только файлы внутри"))
+        assertTrue(runner.run("ls ../").contains("выходит за пределы"))
+    }
+
     @Test fun rejectsShellChainingAndRedirection() {
         assertTrue(runner.run("pwd; rm -rf .").contains("отключены"))
         assertTrue(runner.run("echo test > file").contains("отключены"))
