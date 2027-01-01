@@ -1,5 +1,9 @@
 package com.rimermike.virus.development
 
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * One exact textual replacement. The expected occurrence count prevents a broad or
  * ambiguous replacement from silently changing more code than the plan intended.
@@ -22,8 +26,9 @@ data class ProjectTextReplacement(
     }
 }
 
-/** Immutable preview bound to the exact file revision from which it was prepared. */
+/** Immutable preview bound to one workspace, file revision and exact proposed content. */
 data class ProjectPatchPreview internal constructor(
+    val workspaceId: String,
     val relativePath: String,
     val expectedRevision: String,
     val originalContent: String,
@@ -33,32 +38,55 @@ data class ProjectPatchPreview internal constructor(
     val summary: String
 )
 
-/** Recoverable original text plus the revision produced by the applied patch. */
+/** Durable recovery data. A null appliedRevision means the write outcome is not yet recorded. */
 data class ProjectPatchSnapshot(
     val relativePath: String,
     val originalContent: String,
-    val appliedRevision: String,
+    val appliedRevision: String?,
     val originalRevision: String
 )
 
-/** Result of a successful, revision-checked source write. */
+data class ProjectPatchApproval internal constructor(internal val nonce: String)
+
+data class ProjectPatchRestorePreview internal constructor(
+    val workspaceId: String,
+    val snapshotId: String,
+    val relativePath: String,
+    val expectedCurrentRevision: String,
+    val currentContent: String,
+    val originalContent: String
+)
+
 data class ProjectPatchApplyResult(
     val document: ProjectTextDocument,
-    val snapshot: ProjectPatchSnapshot
+    val snapshotId: String,
+    /** Null means the file write succeeded but finalizing the durable snapshot needs recovery. */
+    val snapshot: ProjectPatchSnapshot?
+)
+
+data class ProjectPatchRestoreResult(
+    val document: ProjectTextDocument,
+    val snapshotRemoved: Boolean
 )
 
 /**
- * Safe textual patch workflow. Preview is side-effect free. Apply requires an
- * explicit approval flag from the caller and re-reads the target before writing.
- *
- * The provider remains responsible for its own revision check. Providers such as
- * Android SAF cannot guarantee atomic compare-and-swap, so an error after opening
- * a write stream remains an unknown outcome and must never be auto-retried.
+ * Safe textual patch workflow. Approval grants are one-use, short-lived and bound to
+ * the workspace, path, source revision, exact proposed content and operation kind.
  */
 class SourcePatchEngine(
     private val provider: ProjectWorkspaceProvider,
-    private val maxDocumentBytes: Int = DEFAULT_MAX_DOCUMENT_BYTES
+    private val snapshotStore: ProjectPatchSnapshotStore,
+    private val maxDocumentBytes: Int = DEFAULT_MAX_DOCUMENT_BYTES,
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
+    private data class Grant(
+        val digest: String,
+        val expiresAtMillis: Long,
+        val operation: String
+    )
+
+    private val grants = ConcurrentHashMap<String, Grant>()
+
     init {
         require(maxDocumentBytes in 1..MAX_DOCUMENT_BYTES)
     }
@@ -90,78 +118,153 @@ class SourcePatchEngine(
                 "Результат изменения превышает допустимый размер файла."
             }
         }
-        val changed = proposed != current.content
         return ProjectPatchPreview(
+            workspaceId = workspace.id,
             relativePath = path,
             expectedRevision = current.revision,
             originalContent = current.content,
             proposedContent = proposed,
             replacements = replacements.size,
-            changed = changed,
+            changed = proposed != current.content,
             summary = buildSummary(current.content, proposed, replacements.size)
         )
     }
 
-    /**
-     * Call only after the central approval gate has approved this exact preview.
-     * Passing false guarantees that no provider write is attempted.
-     */
+    /** Called only by the explicit confirmation UI after displaying this exact preview. */
+    fun approve(preview: ProjectPatchPreview, userConfirmed: Boolean): ProjectPatchApproval {
+        require(userConfirmed) { "Подтверждение не получено." }
+        require(preview.changed) { "Нет изменений для подтверждения." }
+        return issueGrant("apply", patchDigest(preview))
+    }
+
     fun apply(
         workspace: ProjectWorkspace,
         preview: ProjectPatchPreview,
-        userApproved: Boolean
+        approval: ProjectPatchApproval
     ): ProjectPatchApplyResult {
-        require(userApproved) { "Запись отменена: пользователь не подтвердил предварительный просмотр." }
+        require(preview.workspaceId == workspace.id) { "Предварительный просмотр относится к другому проекту." }
+        consumeGrant(approval, "apply", patchDigest(preview))
         require(preview.changed) { "Изменение не содержит отличий; запись не требуется." }
 
         val latest = provider.readText(workspace, preview.relativePath, maxDocumentBytes)
-        require(latest.revision == preview.expectedRevision) {
+        require(latest.revision == preview.expectedRevision && latest.content == preview.originalContent) {
             "Файл изменился после предварительного просмотра. Запись отменена; подготовь новый preview."
         }
-        require(latest.content == preview.originalContent) {
-            "Содержимое файла не совпадает с исходным снимком. Запись отменена."
-        }
 
-        // If a provider reports an exception after opening its output stream, the
-        // caller must report an unknown outcome and must not replay this operation.
+        // Persist the original before opening the provider's write stream. If the
+        // provider then fails ambiguously, the pending snapshot remains available.
+        val snapshotId = snapshotStore.save(
+            workspace.id,
+            ProjectPatchSnapshot(
+                relativePath = preview.relativePath,
+                originalContent = preview.originalContent,
+                appliedRevision = null,
+                originalRevision = preview.expectedRevision
+            )
+        )
         val written = provider.writeText(
             workspace = workspace,
             relativePath = preview.relativePath,
             content = preview.proposedContent,
             expectedRevision = preview.expectedRevision
         )
-        val snapshot = ProjectPatchSnapshot(
-            relativePath = preview.relativePath,
-            originalContent = preview.originalContent,
-            appliedRevision = written.revision,
-            originalRevision = preview.expectedRevision
-        )
-        return ProjectPatchApplyResult(written, snapshot)
+        val finalized = runCatching {
+            snapshotStore.markApplied(workspace.id, snapshotId, written.revision)
+        }.getOrNull()
+        return ProjectPatchApplyResult(written, snapshotId, finalized)
     }
 
-    /**
-     * Restores snapshot content only if the file still has the revision created by
-     * the corresponding patch. A later user edit therefore blocks restoration.
-     */
-    fun restore(
-        workspace: ProjectWorkspace,
-        snapshot: ProjectPatchSnapshot,
-        expectedCurrentRevision: String
-    ): ProjectTextDocument {
-        require(expectedCurrentRevision == snapshot.appliedRevision) {
-            "Для восстановления требуется ревизия, созданная исходным изменением."
+    /** Loads a stored snapshot and verifies that the patched revision is still current. */
+    fun prepareRestore(workspace: ProjectWorkspace, snapshotId: String): ProjectPatchRestorePreview {
+        val snapshot = requireNotNull(snapshotStore.get(workspace.id, snapshotId)) {
+            "Снимок восстановления не найден."
+        }
+        val appliedRevision = requireNotNull(snapshot.appliedRevision) {
+            "Снимок сохранён до записи, но результат применения ещё не подтверждён. Сначала проверь состояние файла."
         }
         val latest = provider.readText(workspace, snapshot.relativePath, maxDocumentBytes)
-        require(latest.revision == snapshot.appliedRevision) {
+        require(latest.revision == appliedRevision) {
             "Файл изменился после применения патча. Автоматическое восстановление отменено."
         }
-        return provider.writeText(
-            workspace = workspace,
+        return ProjectPatchRestorePreview(
+            workspaceId = workspace.id,
+            snapshotId = snapshotId,
             relativePath = snapshot.relativePath,
-            content = snapshot.originalContent,
-            expectedRevision = snapshot.appliedRevision
+            expectedCurrentRevision = appliedRevision,
+            currentContent = latest.content,
+            originalContent = snapshot.originalContent
         )
     }
+
+    /** Called only after the user has reviewed and confirmed this exact restoration. */
+    fun approveRestore(
+        preview: ProjectPatchRestorePreview,
+        userConfirmed: Boolean
+    ): ProjectPatchApproval {
+        require(userConfirmed) { "Подтверждение восстановления не получено." }
+        return issueGrant("restore", restoreDigest(preview))
+    }
+
+    fun restore(
+        workspace: ProjectWorkspace,
+        preview: ProjectPatchRestorePreview,
+        approval: ProjectPatchApproval
+    ): ProjectPatchRestoreResult {
+        require(preview.workspaceId == workspace.id) { "Предпросмотр восстановления относится к другому проекту." }
+        consumeGrant(approval, "restore", restoreDigest(preview))
+        val snapshot = requireNotNull(snapshotStore.get(workspace.id, preview.snapshotId)) {
+            "Снимок восстановления больше не существует."
+        }
+        require(snapshot.appliedRevision == preview.expectedCurrentRevision &&
+            snapshot.relativePath == preview.relativePath &&
+            snapshot.originalContent == preview.originalContent) {
+            "Снимок изменился после подтверждения. Подготовь восстановление заново."
+        }
+        val latest = provider.readText(workspace, preview.relativePath, maxDocumentBytes)
+        require(latest.revision == preview.expectedCurrentRevision &&
+            latest.content == preview.currentContent) {
+            "Файл изменился после подтверждения восстановления. Запись отменена."
+        }
+        val restored = provider.writeText(
+            workspace = workspace,
+            relativePath = preview.relativePath,
+            content = preview.originalContent,
+            expectedRevision = preview.expectedCurrentRevision
+        )
+        val removed = snapshotStore.remove(workspace.id, preview.snapshotId)
+        return ProjectPatchRestoreResult(restored, removed)
+    }
+
+    private fun issueGrant(operation: String, digest: String): ProjectPatchApproval {
+        val nonce = UUID.randomUUID().toString()
+        grants[nonce] = Grant(digest, clock() + APPROVAL_TTL_MILLIS, operation)
+        return ProjectPatchApproval(nonce)
+    }
+
+    private fun consumeGrant(approval: ProjectPatchApproval, operation: String, digest: String) {
+        val grant = grants.remove(approval.nonce)
+            ?: throw IllegalStateException("Подтверждение уже использовано или недействительно.")
+        require(grant.operation == operation && grant.digest == digest && grant.expiresAtMillis >= clock()) {
+            "Подтверждение просрочено или не соответствует этому изменению."
+        }
+    }
+
+    private fun patchDigest(preview: ProjectPatchPreview): String = sha256(buildString {
+        append("patch\u0000").append(preview.workspaceId).append('\u0000')
+        append(preview.relativePath).append('\u0000').append(preview.expectedRevision).append('\u0000')
+        append(preview.originalContent).append('\u0000').append(preview.proposedContent)
+    })
+
+    private fun restoreDigest(preview: ProjectPatchRestorePreview): String = sha256(buildString {
+        append("restore\u0000").append(preview.workspaceId).append('\u0000')
+        append(preview.snapshotId).append('\u0000').append(preview.relativePath).append('\u0000')
+        append(preview.expectedCurrentRevision).append('\u0000')
+        append(preview.currentContent).append('\u0000').append(preview.originalContent)
+    })
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun countOccurrences(source: String, needle: String): Int {
         var count = 0
@@ -179,12 +282,13 @@ class SourcePatchEngine(
         val afterLines = after.lines()
         val changedBefore = beforeLines.zip(afterLines).count { (left, right) -> left != right } +
             kotlin.math.abs(beforeLines.size - afterLines.size)
-        return "Файл: изменяется; операций замены: $replacementCount; ориентировочно затронуто строк: $changedBefore."
+        return "Операций замены: $replacementCount; ориентировочно затронуто строк: $changedBefore."
     }
 
     companion object {
         const val DEFAULT_MAX_DOCUMENT_BYTES = 1_048_576
         const val MAX_DOCUMENT_BYTES = 1_048_576
         const val MAX_REPLACEMENTS = 128
+        const val APPROVAL_TTL_MILLIS = 90_000L
     }
 }
