@@ -20,7 +20,8 @@ class AndroidAppListTool(context: Context) : AndroidManagementTool(context.appli
         ActionRisk.SAFE
     )
 
-    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        return try {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = app.packageManager.queryIntentActivities(intent, 0)
             .map { it.activityInfo }
@@ -33,7 +34,8 @@ class AndroidAppListTool(context: Context) : AndroidManagementTool(context.appli
         ToolExecutionResult(true, "Доступные приложения: ${apps.size}\n" +
             lines.joinToString("\n") +
             if (apps.size > 100) "\n…показаны первые 100" else "")
-    } catch (e: Exception) { failed("Не удалось получить список приложений", e) }
+        } catch (e: Exception) { failed("Не удалось получить список приложений", e) }
+    }
 }
 
 /** Launches an explicitly named launcher app; it never installs, disables or removes packages. */
@@ -58,7 +60,8 @@ class AndroidAppLaunchTool(context: Context) : AndroidManagementTool(context.app
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(launchIntent)
         ToolExecutionResult(true, "Команда запуска передана Android: ${match.loadLabel(pm)} (${match.activityInfo.packageName}).")
-    } catch (e: Exception) { failed("Не удалось запустить приложение", e) }
+        } catch (e: Exception) { failed("Не удалось запустить приложение", e) }
+    }
 }
 
 /** Opens only a fixed allowlist of Android settings screens. */
