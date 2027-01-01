@@ -110,7 +110,8 @@ class SharedPreferencesAutonomousTaskStore(
         private val ACTIVE_STATUSES = setOf(
             AutonomousTaskStatus.QUEUED,
             AutonomousTaskStatus.RUNNING,
-            AutonomousTaskStatus.WAITING_FOR_APPROVAL
+            AutonomousTaskStatus.WAITING_FOR_APPROVAL,
+            AutonomousTaskStatus.APPROVAL_EXECUTING
         )
     }
 }
