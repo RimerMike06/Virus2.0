@@ -530,8 +530,8 @@ class CodeWorkshopPanel(
                 }
                 result.onSuccess { undoResult ->
                     showMessage(undoResult.message)
-                    if (openedDocument?.relativePath in preview.files.map { it.snapshot.relativePath }) {
-                        openedDocument?.relativePath?.let { readDocument(project, it) }
+                    openedDocument?.relativePath?.let { openPath ->
+                        if (preview.files.any { it.snapshot.relativePath == openPath }) readDocument(project, openPath)
                     }
                     showRecoveryCenter()
                 }.onFailure {
