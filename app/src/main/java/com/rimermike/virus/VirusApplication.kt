@@ -28,6 +28,8 @@ import com.rimermike.virus.core.RoomAutonomousTaskStore
 import com.rimermike.virus.core.SharedPreferencesAutonomousTaskStore
 import com.rimermike.virus.core.VirusTaskDatabase
 import com.rimermike.virus.security.ApiCredentialStore
+import com.rimermike.virus.development.AndroidProjectWorkspaceStore
+import com.rimermike.virus.development.AndroidSafProjectWorkspaceProvider
 
 class VirusApplication : Application() {
     lateinit var taskStore: RoomAutonomousTaskStore
@@ -38,6 +40,10 @@ class VirusApplication : Application() {
     val learningMemory by lazy { com.rimermike.virus.ai.LearningMemoryStore(applicationContext) }
     val learningFeedback by lazy { com.rimermike.virus.ai.LearningFeedbackStore(applicationContext) }
     val strategyMemory by lazy { com.rimermike.virus.ai.StrategyMemoryStore(applicationContext) }
+
+    /** Project metadata and SAF-backed workspace access for the internal Code Workshop subsystem. */
+    val projectWorkspaceStore by lazy { AndroidProjectWorkspaceStore(applicationContext) }
+    val projectWorkspaceProvider by lazy { AndroidSafProjectWorkspaceProvider(applicationContext) }
     private val taskAssistant by lazy {
         AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback)
     }
