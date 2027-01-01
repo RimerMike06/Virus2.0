@@ -23,6 +23,18 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         if (listOf("прочитай выбранный файл", "прочти выбранный файл", "прочитай открытый файл", "содержимое выбранного файла").any(lower::contains)) {
             requested["android.file_read"] = emptyMap()
         }
+        if (listOf("прочитай буфер обмена", "что в буфере обмена", "покажи буфер обмена").any(lower::contains)) {
+            requested["android.clipboard_read"] = emptyMap()
+        }
+        extractPayload(normalized, lower, listOf("скопируй в буфер:", "скопируй текст:"))?.let {
+            requested["android.clipboard_write"] = mapOf("text" to it)
+        }
+        extractPayload(normalized, lower, listOf("поделиться текстом:", "отправь через меню поделиться:"))?.let {
+            requested["android.share_text"] = mapOf("text" to it)
+        }
+        if (listOf("поделиться выбранным файлом", "отправить выбранный файл").any(lower::contains)) {
+            requested["android.share_file"] = emptyMap()
+        }
         if (listOf("список приложений", "какие приложения установлены", "покажи приложения", "перечень приложений").any(lower::contains)) {
             requested["android.app_list"] = emptyMap()
         }
@@ -67,6 +79,11 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         if (listOf("сеть", "подключен", "интернет", "wi-fi", "wifi").any(value::contains)) ids += "android.network"
         if (listOf("модель телефона", "версия android", "информация об устройстве").any(value::contains)) ids += "android.device_info"
         return ids.toList()
+    }
+
+    private fun extractPayload(original: String, lower: String, prefixes: List<String>): String? {
+        val prefix = prefixes.firstOrNull(lower::startsWith) ?: return null
+        return original.substring(prefix.length).trim().takeIf { it.isNotBlank() && it.length <= 100_000 }
     }
 
     private fun extractTerminalCommand(text: String): String? {
