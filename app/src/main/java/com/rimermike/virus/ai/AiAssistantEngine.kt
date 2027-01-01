@@ -187,8 +187,11 @@ class AiAssistantEngine(
 с полными аргументами и остановись. Не выполняй этот вызов и не переходи к другим шагам:
 VIRUS покажет пользователю инструмент и параметры для одноразового подтверждения.
 """.trimIndent()
+        val projectContext = runCatching {
+            projectContextProvider?.invoke("${task.goal}\n${step.instruction}")
+        }.getOrNull().orEmpty()
         val outcome = runToolConversation(
-            buildSystemPrompt(descriptors, step.instruction, registeredToolIds),
+            buildSystemPrompt(descriptors, step.instruction, registeredToolIds, projectContext),
             listOf(ProviderMessage("user", prompt)),
             tools,
             ToolKnowledgeCatalog.providerDefinitions(descriptors),
