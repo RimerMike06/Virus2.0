@@ -46,6 +46,14 @@ class AutonomousTaskWorker(
                     recoveryPlan.steps,
                     "Автоматический анализ неудачного шага: ${task.steps.getOrNull(task.currentStep)?.lastResult.orEmpty()}"
                 )
+                // Keep the latest chosen recovery strategy, not just the original plan.
+                app.strategyMemory.recordPlan(
+                    taskId = task.id,
+                    goal = task.goal,
+                    strategy = recoveryPlan.chosenStrategy,
+                    rationale = recoveryPlan.strategyRationale,
+                    alternatives = recoveryPlan.alternativesConsidered
+                )
                 task = app.taskEngine.resume(task.id)
             }
             if (task.status == AutonomousTaskStatus.FAILED) {
