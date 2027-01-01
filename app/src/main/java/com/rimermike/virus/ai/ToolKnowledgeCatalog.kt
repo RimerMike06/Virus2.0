@@ -71,8 +71,7 @@ object ToolKnowledgeCatalog {
     fun functionName(toolId: String): String = "virus_" + toolId.replace('.', '_')
 
     fun toolIdForFunction(functionName: String): String? =
-        functionName.removePrefix("virus_").replace('_', '.')
-            .takeIf { functionName.startsWith("virus_") && it in usage.keys }
+        usage.keys.firstOrNull { functionName(it) == functionName }
 
     fun providerDefinitions(descriptors: List<AssistantToolDescriptor>): List<ProviderToolDefinition> {
         val properties = JSONObject()
