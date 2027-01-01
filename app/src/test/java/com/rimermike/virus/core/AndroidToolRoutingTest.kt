@@ -159,8 +159,9 @@ class AndroidToolRoutingTest {
         val http = FakeTool(AssistantToolDescriptor("network.http_get", "http", ActionRisk.SAFE))
         val download = FakeTool(AssistantToolDescriptor("network.download", "download", ActionRisk.SAFE))
         val diagnostics = FakeTool(AssistantToolDescriptor("network.diagnostics", "network diagnostics", ActionRisk.SAFE))
+        val androidNetwork = FakeTool(AssistantToolDescriptor("android.network", "android network state", ActionRisk.SAFE))
         val registry = AssistantToolRegistry().apply {
-            register(browser); register(http); register(download); register(diagnostics)
+            register(browser); register(http); register(download); register(diagnostics); register(androidNetwork)
         }
         assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Открой сайт https://example.com").stage)
         assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Сделай HTTP GET https://example.com/data").stage)
@@ -170,6 +171,7 @@ class AndroidToolRoutingTest {
         assertEquals(1, http.calls)
         assertEquals(1, download.calls)
         assertEquals(1, diagnostics.calls)
+        assertEquals(1, androidNetwork.calls)
     }
     @Test fun explicitVolumeSetRoutesPercentageAndStream() {
         var received: Map<String, String>? = null
