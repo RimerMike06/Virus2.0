@@ -37,6 +37,8 @@ class SharedPreferencesAutonomousTaskStore(
         .filter { it.status in ACTIVE_STATUSES }
         .sortedBy { it.createdAtMillis }
 
+    override fun all(): List<AutonomousTask> = allTasks()
+
     fun allTasks(): List<AutonomousTask> =
         preferences.all.entries.asSequence()
             .filter { it.key.startsWith(TASK_PREFIX) && it.value is String }
