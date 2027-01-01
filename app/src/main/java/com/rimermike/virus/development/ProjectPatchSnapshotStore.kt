@@ -4,7 +4,6 @@ import android.content.Context
 import com.rimermike.virus.security.ApiCredentialStore
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 
 /** Durable, workspace-scoped storage for source-patch recovery snapshots. */
