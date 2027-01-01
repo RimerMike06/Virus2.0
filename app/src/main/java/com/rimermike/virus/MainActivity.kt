@@ -194,7 +194,8 @@ class MainActivity : Activity() {
                     answer.text = "VIRUS подключается к ИИ…"
                     aiExecutor.execute {
                         var pendingApproval: PendingToolApproval? = null
-                        var pendingCodeProposal: Pair<String, String>? = null
+                        var pendingCodeProposal: Triple<String, String, String>? = null
+                        val requestedDocumentSnapshot = activeCodeWorkshopDocument
                         val result = try {
                             val route = com.rimermike.virus.ai.DecisionEngine.classify(prompt)
                             if (route.mode == com.rimermike.virus.ai.DecisionMode.AUTONOMOUS_TASK) {
@@ -233,7 +234,7 @@ class MainActivity : Activity() {
                             } else {
                                 val reply = assistant.reply(prompt, toolRegistry)
                                 pendingApproval = reply.pendingToolApproval
-                                pendingCodeProposal = extractCodeProposal(reply.answer, activeCodeWorkshopDocument)
+                                pendingCodeProposal = extractCodeProposal(reply.answer, requestedDocumentSnapshot)
                                 val transcript = reply.conversation.joinToString("\n\n") { item ->
                                     (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content
                                 }
@@ -246,8 +247,8 @@ class MainActivity : Activity() {
                             answer.text = result
                             answer.post { historyScroll.fullScroll(View.FOCUS_DOWN) }
                             pendingApproval?.let { showChatToolApproval(it, answer) }
-                            pendingCodeProposal?.let { (path, content) ->
-                                codeWorkshopPanel?.offerAiProposal(path, content)
+                            pendingCodeProposal?.let { (path, expected, proposed) ->
+                                codeWorkshopPanel?.offerAiProposal(path, expected, proposed)
                             }
                             isEnabled = true
                             text = "Отправить ИИ"
@@ -1752,7 +1753,7 @@ class MainActivity : Activity() {
     private fun extractCodeProposal(
         answer: String,
         activeDocument: ProjectTextDocument?
-    ): Pair<String, String>? {
+    ): Triple<String, String, String>? {
         val document = activeDocument ?: return null
         val begin = ProjectAssistantContextProvider.FILE_PROPOSAL_BEGIN
         val end = ProjectAssistantContextProvider.FILE_PROPOSAL_END
@@ -1763,7 +1764,7 @@ class MainActivity : Activity() {
         if (finish < 0) return null
         val proposed = answer.substring(contentStart, finish).trim('\n', '\r')
         if (proposed.isBlank() || proposed.length > 256 * 1024) return null
-        return document.relativePath to proposed
+        return Triple(document.relativePath, document.content, proposed)
     }
 
     private fun promptCreateProjectWorkspace(uri: Uri, resultFlags: Int) {
