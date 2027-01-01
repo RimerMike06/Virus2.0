@@ -117,6 +117,7 @@ class AutonomousTaskEngine(
      * The caller must execute the approved operation only after the UI confirmation
      * and pass its observed result here. A denial never resumes the remaining plan.
      */
+    @Synchronized
     fun resolveApproval(
         taskId: String,
         approved: Boolean,
@@ -174,7 +175,8 @@ class AutonomousTaskEngine(
         ).also(store::save)
     }
 
-    @Synchronized\n    fun cancel(taskId: String): AutonomousTask {
+    @Synchronized
+    fun cancel(taskId: String): AutonomousTask {
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
         if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) return task
         return task.copy(
