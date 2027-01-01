@@ -93,7 +93,7 @@ object SystemSelfDiagnostics {
         probes.values.forEach { probe ->
             if (probe.id !in descriptors) {
                 skipped++
-                lines += "[SKIPPED] \${probe.label} (\${probe.id}): tool is not registered"
+                lines += "[SKIPPED] ${probe.label} (${probe.id}): tool is not registered"
                 lines += ""
             }
         }
@@ -104,7 +104,7 @@ object SystemSelfDiagnostics {
                 manual++
                 val reason = manualReasons[descriptor.id]
                     ?: "No approved side-effect-free automated probe is defined for this tool."
-                lines += "[MANUAL] \${descriptor.id} | risk=\${descriptor.risk}"
+                lines += "[MANUAL] ${descriptor.id} | risk=${descriptor.risk}"
                 lines += reason
             } else {
                 val result = try {
@@ -113,7 +113,7 @@ object SystemSelfDiagnostics {
                     com.rimermike.virus.core.ToolExecutionResult(false, e.message ?: e.javaClass.simpleName)
                 }
                 if (result.success) passed++ else failed++
-                lines += "[\${if (result.success) "PASS" else "FAIL"}] \${probe.label} (\${probe.id})"
+                lines += "[${if (result.success) "PASS" else "FAIL"}] ${probe.label} (${probe.id})"
                 lines += result.message
             }
             lines += ""
