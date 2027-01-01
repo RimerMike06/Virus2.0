@@ -153,4 +153,22 @@ class AndroidToolRoutingTest {
         assertEquals(1, shareText.calls)
         assertEquals(1, shareFile.calls)
     }
+
+    @Test fun explicitNetworkRequestsRouteToCorrectTools() {
+        val browser = FakeTool(AssistantToolDescriptor("network.browser", "browser", ActionRisk.SAFE))
+        val http = FakeTool(AssistantToolDescriptor("network.http_get", "http", ActionRisk.SAFE))
+        val download = FakeTool(AssistantToolDescriptor("network.download", "download", ActionRisk.SAFE))
+        val diagnostics = FakeTool(AssistantToolDescriptor("network.diagnostics", "network diagnostics", ActionRisk.SAFE))
+        val registry = AssistantToolRegistry().apply {
+            register(browser); register(http); register(download); register(diagnostics)
+        }
+        assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Открой сайт https://example.com").stage)
+        assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Сделай HTTP GET https://example.com/data").stage)
+        assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Скачай файл https://example.com/file.zip").stage)
+        assertEquals(AgentStage.TOOL_EXECUTED, AgentRuntime(registry).handleExplicitRequest("Проверь интернет соединение").stage)
+        assertEquals(1, browser.calls)
+        assertEquals(1, http.calls)
+        assertEquals(1, download.calls)
+        assertEquals(1, diagnostics.calls)
+    }
 }
