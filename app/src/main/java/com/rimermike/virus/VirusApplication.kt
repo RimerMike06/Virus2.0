@@ -38,9 +38,9 @@ class VirusApplication : Application() {
     val learningMemory by lazy { com.rimermike.virus.ai.LearningMemoryStore(applicationContext) }
     val learningFeedback by lazy { com.rimermike.virus.ai.LearningFeedbackStore(applicationContext) }
     private val taskAssistant by lazy {
-        AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory)
+        AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback)
     }
-    val taskPlanner by lazy { TaskPlanner(provider, learningMemory) }
+    val taskPlanner by lazy { TaskPlanner(provider, learningMemory, learningFeedback) }
 
     /** Single app-wide registry shared by chat and background task execution. */
     val toolRegistry: AssistantToolRegistry by lazy {
