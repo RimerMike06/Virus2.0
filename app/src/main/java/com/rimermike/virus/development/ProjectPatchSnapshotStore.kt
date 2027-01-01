@@ -68,7 +68,10 @@ class AndroidProjectPatchSnapshotStore(
             relativePath = ProjectPathPolicy.normalizeRelativePath(json.getString("relativePath")),
             originalContent = json.getString("originalContent"),
             appliedRevision = json.optString("appliedRevision").takeIf { it.isNotBlank() },
-            originalRevision = json.getString("originalRevision")
+            originalRevision = json.getString("originalRevision"),
+            operationId = json.optString("operationId").takeIf { it.isNotBlank() } ?: snapshotLegacyId(snapshotId),
+            operationKind = json.optString("operationKind").takeIf { it.isNotBlank() } ?: "LEGACY",
+            createdAtMillis = json.optLong("createdAtMillis", file.lastModified())
         )
         require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
             "Snapshot content exceeds the supported size."
@@ -104,6 +107,9 @@ class AndroidProjectPatchSnapshotStore(
             .put("originalContent", snapshot.originalContent)
             .put("appliedRevision", snapshot.appliedRevision ?: "")
             .put("originalRevision", snapshot.originalRevision)
+            .put("operationId", snapshot.operationId)
+            .put("operationKind", snapshot.operationKind)
+            .put("createdAtMillis", snapshot.createdAtMillis)
             .toString()
         val encrypted = encryption.encryptLocalData(payload)
         val target = fileFor(id)
@@ -118,6 +124,8 @@ class AndroidProjectPatchSnapshotStore(
             if (temporary.exists()) temporary.delete()
         }
     }
+
+    private fun snapshotLegacyId(snapshotId: String): String = "legacy-" + snapshotId
 
     private fun fileFor(id: String): File {
         val file = File(directory, id + SUFFIX)
