@@ -37,10 +37,11 @@ class VirusApplication : Application() {
     private val provider by lazy { AiProviderClient(credentials) }
     val learningMemory by lazy { com.rimermike.virus.ai.LearningMemoryStore(applicationContext) }
     val learningFeedback by lazy { com.rimermike.virus.ai.LearningFeedbackStore(applicationContext) }
+    val strategyMemory by lazy { com.rimermike.virus.ai.StrategyMemoryStore(applicationContext) }
     private val taskAssistant by lazy {
         AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback)
     }
-    val taskPlanner by lazy { TaskPlanner(provider, learningMemory, learningFeedback) }
+    val taskPlanner by lazy { TaskPlanner(provider, learningMemory, learningFeedback, strategyMemory) }
 
     /** Single app-wide registry shared by chat and background task execution. */
     val toolRegistry: AssistantToolRegistry by lazy {
@@ -132,6 +133,7 @@ class VirusApplication : Application() {
                 return details + ". План только составлен: он не сохранён и не запущен."
             }
             val task = taskEngine.create(plan.title, plan.successCriteria, plan.steps)
+            strategyMemory.recordPlan(task.id, text, plan.chosenStrategy, plan.strategyRationale, plan.alternativesConsidered)
             AutonomousTaskWorker.enqueue(this, task.id)
             val automatic = !explicitExecution
             return details + if (automatic) {
