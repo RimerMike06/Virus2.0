@@ -81,8 +81,9 @@ class MainActivity : Activity() {
     private val providerClient by lazy { AiProviderClient(credentials) }
     private val learningMemory by lazy { (application as VirusApplication).learningMemory }
     private val learningFeedback by lazy { (application as VirusApplication).learningFeedback }
+    private val strategyMemory by lazy { (application as VirusApplication).strategyMemory }
     private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback) }
-    private val taskPlanner by lazy { TaskPlanner(providerClient, learningMemory, learningFeedback) }
+    private val taskPlanner by lazy { TaskPlanner(providerClient, learningMemory, learningFeedback, strategyMemory) }
     private val skillStore by lazy { SkillStore(applicationContext) }
     private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -188,6 +189,7 @@ class MainActivity : Activity() {
                                     planned.successCriteria,
                                     planned.steps
                                 )
+                                strategyMemory.recordPlan(saved.id, prompt, planned.chosenStrategy, planned.strategyRationale, planned.alternativesConsidered)
                                 AutonomousTaskWorker.enqueue(this@MainActivity, saved.id)
                                 buildString {
                                     append("Decision Engine: сложная задача распознана автоматически.")
@@ -361,6 +363,7 @@ class MainActivity : Activity() {
                                                 planned.successCriteria,
                                                 planned.steps
                                             )
+                                            strategyMemory.recordPlan(saved.id, task, planned.chosenStrategy, planned.strategyRationale, planned.alternativesConsidered)
                                             AutonomousTaskWorker.enqueue(this@MainActivity, saved.id)
                                             showMessage("Задача сохранена и поставлена в очередь фонового выполнения. ID: ${saved.id}")
                                         } catch (error: Exception) {
