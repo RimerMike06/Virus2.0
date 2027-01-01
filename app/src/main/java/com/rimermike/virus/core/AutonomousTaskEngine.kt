@@ -92,7 +92,7 @@ class AutonomousTaskEngine(
     /** Resume a saved task after app restart; completed/failed/cancelled tasks are not rerun. */
     fun resume(taskId: String): AutonomousTask {
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
-        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) return task
+        if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL ||\n            task.status == AutonomousTaskStatus.APPROVAL_EXECUTING) return task
         return run(taskId)
     }
 
@@ -171,7 +171,7 @@ class AutonomousTaskEngine(
         ).also(store::save)
     }
 
-    fun cancel(taskId: String): AutonomousTask {
+    @Synchronized\n    fun cancel(taskId: String): AutonomousTask {
         val task = store.get(taskId) ?: throw IllegalArgumentException("Задача не найдена: $taskId")
         if (task.status in terminalStatuses) return task
         return task.copy(
