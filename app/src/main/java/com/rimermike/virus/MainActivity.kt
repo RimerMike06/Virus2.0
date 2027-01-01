@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -102,9 +104,70 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2
         }
-        val answer = label("История диалога появится здесь.", 14, secondaryText, false)
+        val answer = label("История диалога появится здесь.", 14, secondaryText, false).apply {
+            setPadding(dp(4), dp(6), dp(4), dp(10))
+        }
         chatOutput = answer
         answer.text = assistant.history().joinToString("\n\n") { (if (it.role == "user") "Ты" else "VIRUS") + ":\n" + it.content }
+        val historyScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(answer, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        var historyExpanded = true
+        val historyHeader = label("ИСТОРИЯ ДИАЛОГА  •  СВЕРНУТЬ СВАЙПОМ", 11, secondaryText, true).apply {
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            isClickable = true
+            isFocusable = true
+        }
+        val historyArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setBackgroundColor(Color.rgb(18, 25, 38))
+            addView(historyHeader, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(historyScroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(184)
+            ))
+        }
+        historyHeader.setOnTouchListener(object : View.OnTouchListener {
+            private var downY = 0f
+            override fun onTouch(view: View, event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downY = event.rawY
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val delta = event.rawY - downY
+                        if (kotlin.math.abs(delta) >= dp(32)) {
+                            historyExpanded = delta < 0
+                            historyScroll.visibility = if (historyExpanded) View.VISIBLE else View.GONE
+                            historyHeader.text = if (historyExpanded) {
+                                "ИСТОРИЯ ДИАЛОГА  •  СВЕРНУТЬ СВАЙПОМ"
+                            } else {
+                                "ИСТОРИЯ ДИАЛОГА СВЁРНУТА  •  РАЗВЕРНУТЬ СВАЙПОМ"
+                            }
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_CANCEL -> return true
+                }
+                return true
+            }
+        })
+        historyHeader.setOnClickListener {
+            historyExpanded = !historyExpanded
+            historyScroll.visibility = if (historyExpanded) View.VISIBLE else View.GONE
+            historyHeader.text = if (historyExpanded) {
+                "ИСТОРИЯ ДИАЛОГА  •  СВЕРНУТЬ СВАЙПОМ"
+            } else {
+                "ИСТОРИЯ ДИАЛОГА СВЁРНУТА  •  РАЗВЕРНУТЬ СВАЙПОМ"
+            }
+        }
         val sendButton = Button(this).apply {
             text = "Отправить ИИ"
             setOnClickListener {
@@ -130,6 +193,7 @@ class MainActivity : Activity() {
                         }
                         runOnUiThread {
                             answer.text = result
+                            answer.post { historyScroll.fullScroll(View.FOCUS_DOWN) }
                             pendingApproval?.let { showChatToolApproval(it, answer) }
                             isEnabled = true
                             text = "Отправить ИИ"
@@ -138,6 +202,9 @@ class MainActivity : Activity() {
                 }
             }
         }
+        chatPanel.addView(historyArea, 3, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(232)
+        ))
         chatPanel.addView(space(8))
         chatPanel.addView(promptInput)
         chatPanel.addView(sendButton)
@@ -333,8 +400,6 @@ class MainActivity : Activity() {
                     .show()
             }
         })
-        chatPanel.addView(space(8))
-        chatPanel.addView(answer)
         content.addView(chatPanel)
         content.addView(space(14))
         val accessibilityPanel = panel(
