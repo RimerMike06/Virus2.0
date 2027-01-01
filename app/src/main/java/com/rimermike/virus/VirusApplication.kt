@@ -36,6 +36,7 @@ class VirusApplication : Application() {
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val provider by lazy { AiProviderClient(credentials) }
     val learningMemory by lazy { com.rimermike.virus.ai.LearningMemoryStore(applicationContext) }
+    val learningFeedback by lazy { com.rimermike.virus.ai.LearningFeedbackStore(applicationContext) }
     private val taskAssistant by lazy {
         AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory)
     }
