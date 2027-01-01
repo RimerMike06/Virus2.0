@@ -48,7 +48,8 @@ data class ProjectPatchSnapshot(
     val operationKind: String = "SINGLE",
     val createdAtMillis: Long = System.currentTimeMillis(),
     val restoredAtMillis: Long? = null,
-    val restoredRevision: String? = null
+    val restoredRevision: String? = null,
+    val operationFileCount: Int = 1
 )
 
 data class ProjectPatchApproval internal constructor(internal val nonce: String)
