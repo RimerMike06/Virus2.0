@@ -86,11 +86,37 @@ class AndroidShareSelectedFileTool(context: Context) : AssistantTool {
         ActionRisk.REQUIRES_CONFIRMATION
     )
 
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
+        val raw = prefs.getString("uri", null) ?: return arguments
+        val uri = Uri.parse(raw)
+        val bytes = app.contentResolver.openInputStream(uri)?.use {
+            ApprovalResourceFingerprint.readBounded(it)
+        } ?: return arguments
+        val name = uri.lastPathSegment?.substringAfterLast('/')?.take(160) ?: "Документ"
+        return arguments + mapOf(
+            "__virus_resource_uri" to raw,
+            "__virus_resource_name" to name,
+            "__virus_resource_size" to bytes.size.toString(),
+            "__virus_resource_sha256" to ApprovalResourceFingerprint.sha256(bytes)
+        )
+    }
+
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        val raw = prefs.getString("uri", null)
-            ?: return ToolExecutionResult(false, "Сначала выбери документ через системный выбор файла.")
+        val raw = arguments["__virus_resource_uri"]
+            ?: return ToolExecutionResult(false, "Файл не был зафиксирован при подготовке подтверждения. Повтори запрос.")
+        val expectedHash = arguments["__virus_resource_sha256"]
+            ?: return ToolExecutionResult(false, "Контрольная сумма файла не зафиксирована. Повтори запрос.")
+        if (prefs.getString("uri", null) != raw) {
+            return ToolExecutionResult(false, "Выбранный файл изменился после подтверждения. Ничего не отправлено; повтори запрос.")
+        }
         return try {
             val uri = Uri.parse(raw)
+            val currentBytes = app.contentResolver.openInputStream(uri)?.use {
+                ApprovalResourceFingerprint.readBounded(it)
+            } ?: error("Не удалось прочитать выбранный документ.")
+            require(ApprovalResourceFingerprint.sha256(currentBytes) == expectedHash) {
+                "Содержимое файла изменилось после подтверждения. Ничего не отправлено; повтори запрос."
+            }
             val mime = app.contentResolver.getType(uri) ?: "*/*"
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = mime
