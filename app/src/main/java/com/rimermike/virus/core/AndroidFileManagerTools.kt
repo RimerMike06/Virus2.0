@@ -187,9 +187,9 @@ private class AndroidSafWorkspace(context: Context) {
         return pinnedTree
     }
     /**
-     * Reconciles folder creation after a process interruption. The pinned workspace
-     * and parent must still match. An exact child folder means the operation applied;
-     * absence means the same previously approved operation can safely be retried.
+     * Reconciles folder creation after a process interruption. A matching folder
+     * observed after the approval claim is treated as the requested final state.
+     * Absence is ambiguous and never authorizes replay.
      */
     fun recoverFolderCreate(arguments: Map<String, String>, claimedAtMillis: Long): ToolExecutionResult? = try {
         val pinnedTree = verifyApprovalArguments(arguments, "folder_create", verifyIdentities = false)
