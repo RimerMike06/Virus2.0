@@ -196,7 +196,9 @@ This is a foundation, not a complete project editor. Stage 2 now includes bounde
 - Skip common generated/dependency directories and cap directory, file, depth, and source-context budgets.
 - Select and read a bounded set of relevant UTF-8 project documents without executing project code.
 - Show the analysis summary in the existing Code Workshop project list and persist detected project kind/inspection time.
-- Remaining: persistent symbol/import index, assistant/planner context injection, structured patching, snapshots, and revision-aware change previews.
+- Added project-scoped assistant context for chat and voice: project-oriented questions receive bounded source excerpts when exactly one workspace is available or its name is explicitly mentioned; ambiguous multi-project requests ask the user to clarify.
+- Project source excerpts are explicitly marked as untrusted data and are not treated as instructions.
+- Remaining: persistent symbol/import index, planner-step context injection, structured patching, snapshots, and revision-aware change previews.
 
 ### Stage 3 — Source editing and assistant integration
 - Feed bounded, relevant project context into the existing assistant/planner through an explicit project-scoped context boundary.
