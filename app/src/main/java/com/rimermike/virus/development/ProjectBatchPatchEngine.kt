@@ -159,7 +159,8 @@ class ProjectBatchPatchEngine(
                         originalRevision = change.expectedRevision,
                         operationId = operationId,
                         operationKind = "BATCH",
-                        createdAtMillis = operationCreatedAt
+                        createdAtMillis = operationCreatedAt,
+                        operationFileCount = selected.size
                     )
                 )
                 saved += SavedOriginal(change, id)
@@ -246,6 +247,10 @@ class ProjectBatchPatchEngine(
         }
         require(matching.isNotEmpty()) { "Не найдены снимки этой пакетной операции." }
         require(matching.all { it.second.operationKind == "BATCH" }) { "Запись не является пакетной операцией." }
+        val expectedCount = matching.first().second.operationFileCount
+        require(expectedCount in 1..MAX_FILES && matching.all { it.second.operationFileCount == expectedCount } && matching.size == expectedCount) {
+            "История пакетной операции неполная или повреждена. Общая отмена заблокирована."
+        }
         val pending = matching.filter { it.second.restoredAtMillis == null }
         require(pending.isNotEmpty()) { "Все файлы этой пакетной операции уже отменены." }
         require(pending.size <= MAX_FILES) { "Пакетная операция превышает допустимое число файлов." }
@@ -288,6 +293,7 @@ class ProjectBatchPatchEngine(
             }
             require(stored.operationId == preview.operationId && stored.restoredAtMillis == null &&
                 stored.appliedRevision == item.snapshot.appliedRevision &&
+                stored.operationFileCount == item.snapshot.operationFileCount &&
                 stored.originalContent == item.snapshot.originalContent) {
                 "Запись истории для «${item.snapshot.relativePath}» изменилась. Отмена остановлена."
             }
@@ -329,9 +335,10 @@ class ProjectBatchPatchEngine(
                 }
                 val complete = outcomes.all { it.status == "RESTORED" }
                 return ProjectBatchPatchResult(
-                    ProjectBatchPatchStatus.RESTORATION_INCOMPLETE, outcomes,
-                    preview.files.map { it.snapshotId },
-                    "Общая отмена прервана. Часть файлов могла быть восстановлена; оставшиеся снимки сохранены. Проверь состояние каждого файла."
+                    if (complete) ProjectBatchPatchStatus.RESTORED else ProjectBatchPatchStatus.RESTORATION_INCOMPLETE,
+                    outcomes, preview.files.map { it.snapshotId },
+                    if (complete) "Все файлы операции восстановлены и проверены, несмотря на неоднозначную ошибку записи."
+                    else "Общая отмена прервана. Часть файлов могла быть восстановлена; оставшиеся снимки сохранены. Проверь состояние каждого файла."
                 )
             }
         }
