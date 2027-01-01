@@ -1430,7 +1430,13 @@ class MainActivity : Activity() {
             .setMessage(summary)
             .setPositiveButton("Выполнить") { _, _ ->
                 aiExecutor.execute {
-                    if (!app.taskEngine.beginApproval(task.id)) {
+                    val approvalClaimed = try {
+                        app.taskEngine.beginApproval(task.id)
+                    } catch (error: Exception) {
+                        runOnUiThread { showMessage("Не удалось сохранить одноразовое подтверждение. Действие не запускалось. Причина: ${error.message ?: error.javaClass.simpleName}") }
+                        return@execute
+                    }
+                    if (!approvalClaimed) {
                         runOnUiThread { showMessage("Это подтверждение уже обработано или открыто в другом окне. Действие не запускалось повторно.") }
                         return@execute
                     }
