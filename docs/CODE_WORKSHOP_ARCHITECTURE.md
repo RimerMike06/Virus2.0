@@ -198,7 +198,10 @@ This is a foundation, not a complete project editor. Stage 2 now includes bounde
 - Show the analysis summary in the existing Code Workshop project list and persist detected project kind/inspection time.
 - Added project-scoped assistant context for chat and voice: project-oriented questions receive bounded source excerpts when exactly one workspace is available or its name is explicitly mentioned; ambiguous multi-project requests ask the user to clarify.
 - Project source excerpts are explicitly marked as untrusted data and are not treated as instructions.
-- Remaining: persistent symbol/import index, structured patching, snapshots, and revision-aware change previews.
+- Build a bounded symbol/import index from the selected source documents, recording declaration names/kinds/paths/line numbers and import targets for Kotlin/Java, Python, JavaScript/TypeScript, and C/C++.
+- Add heuristic query-to-symbol matching to surface likely related project paths in the assistant context; no project code is executed and no compiler-grade resolution is claimed.
+- Added a bounded, rebuildable heuristic symbol/import index for Kotlin, Java, Python, JavaScript/TypeScript, and C/C++ over the source documents already selected by the scanner. The assistant receives declaration/import summaries and a query-based shortlist of likely related files. This is lexical matching, not compiler-grade name resolution; it is incomplete when the source-context file budget excludes relevant files.
+- Remaining: full-project incremental/persistent indexing, language-aware semantic resolution, structured patching, snapshots, and revision-aware change previews.
 
 ### Stage 3 — Source editing and assistant integration
 - Feed bounded, relevant project context into the existing assistant/planner through an explicit project-scoped context boundary.
