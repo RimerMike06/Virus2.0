@@ -1,0 +1,102 @@
+package com.rimermike.virus.core
+
+import android.content.Context
+
+private fun accessibilityUnavailable(): String =
+    "Служба специальных возможностей VIRUS не включена. Открой настройки Android → Специальные возможности → Загруженные приложения → VIRUS и включи службу."
+
+class AndroidScreenTreeTool : AssistantTool {
+    override val descriptor = AssistantToolDescriptor(
+        "android.screen_tree",
+        "Read the visible accessibility node tree of the active Android window.",
+        ActionRisk.REQUIRES_CONFIRMATION
+    )
+
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Требуется подтверждение чтения содержимого экрана.")
+        val service = VirusAccessibilityService.current()
+            ?: return ToolExecutionResult(false, accessibilityUnavailable())
+        return ToolExecutionResult(true, service.readVisibleTree())
+    }
+}
+
+class AndroidScreenScreenshotTool : AssistantTool {
+    override val descriptor = AssistantToolDescriptor(
+        "android.screen_screenshot",
+        "Capture the current Android display to a private VIRUS cache file using AccessibilityService.",
+        ActionRisk.REQUIRES_CONFIRMATION
+    )
+
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Требуется подтверждение снимка экрана: он может содержать личные данные.")
+        val service = VirusAccessibilityService.current()
+            ?: return ToolExecutionResult(false, accessibilityUnavailable())
+        return try {
+            val file = service.captureScreenshot()
+            ToolExecutionResult(true, "Снимок экрана сохранён в приватном кэше VIRUS: ${file.absolutePath}. Это только захват изображения; визуальный анализ моделью пока не выполнен.")
+        } catch (error: Exception) {
+            ToolExecutionResult(false, "Не удалось сделать снимок экрана: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+}
+
+class AndroidScreenTapTool : AssistantTool {
+    override val descriptor = AssistantToolDescriptor(
+        "android.screen_tap",
+        "Tap a visible accessibility element by its text or content description.",
+        ActionRisk.REQUIRES_CONFIRMATION
+    )
+
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Нажатие на экране требует отдельного подтверждения.")
+        if (arguments.keys != setOf("text")) return ToolExecutionResult(false, "Укажи только параметр text.")
+        val query = arguments["text"]?.trim().orEmpty()
+        if (query.isBlank() || query.length > 160) return ToolExecutionResult(false, "Текст элемента должен содержать от 1 до 160 символов.")
+        val service = VirusAccessibilityService.current()
+            ?: return ToolExecutionResult(false, accessibilityUnavailable())
+        return ToolExecutionResult(true, service.tapText(query))
+    }
+}
+
+class AndroidScreenSwipeTool(private val app: Context) : AssistantTool {
+    override val descriptor = AssistantToolDescriptor(
+        "android.screen_swipe",
+        "Perform a bounded swipe gesture on the Android display using pixel coordinates.",
+        ActionRisk.REQUIRES_CONFIRMATION
+    )
+
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Свайп по экрану требует отдельного подтверждения.")
+        val allowed = setOf("x1", "y1", "x2", "y2", "duration_ms")
+        if (arguments.keys != allowed) return ToolExecutionResult(false, "Нужны параметры x1, y1, x2, y2 и duration_ms.")
+        val x1 = arguments["x1"]?.toFloatOrNull() ?: return ToolExecutionResult(false, "Некорректный x1.")
+        val y1 = arguments["y1"]?.toFloatOrNull() ?: return ToolExecutionResult(false, "Некорректный y1.")
+        val x2 = arguments["x2"]?.toFloatOrNull() ?: return ToolExecutionResult(false, "Некорректный x2.")
+        val y2 = arguments["y2"]?.toFloatOrNull() ?: return ToolExecutionResult(false, "Некорректный y2.")
+        val duration = arguments["duration_ms"]?.toLongOrNull() ?: return ToolExecutionResult(false, "Некорректная длительность.")
+        val metrics = app.resources.displayMetrics
+        if (listOf(x1, y1, x2, y2).any { !it.isFinite() } ||
+            listOf(x1, x2).any { it < 0 || it >= metrics.widthPixels } ||
+            listOf(y1, y2).any { it < 0 || it >= metrics.heightPixels } ||
+            duration !in 100L..1500L
+        ) return ToolExecutionResult(false, "Координаты вне экрана или длительность не входит в диапазон 100–1500 мс.")
+        val service = VirusAccessibilityService.current()
+            ?: return ToolExecutionResult(false, accessibilityUnavailable())
+        return try {
+            val completed = service.swipe(x1, y1, x2, y2, duration).get(4, java.util.concurrent.TimeUnit.SECONDS)
+            if (completed) ToolExecutionResult(true, "Android завершил свайп.")
+            else ToolExecutionResult(false, "Android отменил свайп.")
+        } catch (error: Exception) {
+            ToolExecutionResult(false, "Не удалось выполнить свайп: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+}
+
+object AndroidScreenToolPack {
+    fun registerInto(registry: AssistantToolRegistry, context: Context) {
+        registry.register(AndroidScreenTreeTool())
+        registry.register(AndroidScreenScreenshotTool())
+        registry.register(AndroidScreenTapTool())
+        registry.register(AndroidScreenSwipeTool(context.applicationContext))
+    }
+}
