@@ -1491,9 +1491,17 @@ class MainActivity : Activity() {
             }
             .setNeutralButton("Отклонить") { _, _ ->
                 aiExecutor.execute {
-                    app.taskEngine.resolveApproval(task.id, approved = false)
-                    AutonomousTaskWorker.cancelApprovalNotification(this@MainActivity, task.id)
-                    runOnUiThread { showMessage("Операция отклонена. Задача остановлена.") }
+                    val updated = app.taskEngine.resolveApproval(task.id, approved = false)
+                    if (updated.status == com.rimermike.virus.core.AutonomousTaskStatus.CANCELLED) {
+                        AutonomousTaskWorker.cancelApprovalNotification(this@MainActivity, task.id)
+                    }
+                    runOnUiThread {
+                        showMessage(
+                            if (updated.status == com.rimermike.virus.core.AutonomousTaskStatus.CANCELLED)
+                                "Операция отклонена. Задача остановлена."
+                            else "Подтверждённое действие уже было запущено. Оно не отменено и не будет повторено; проверь его результат."
+                        )
+                    }
                 }
             }
             .setNegativeButton("Позже", null)
