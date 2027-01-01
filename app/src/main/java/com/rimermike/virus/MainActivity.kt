@@ -2,6 +2,8 @@ package com.rimermike.virus
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -13,6 +15,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.rimermike.virus.security.ApiCredentialStore
 import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.AiAssistantEngine
@@ -122,7 +125,16 @@ class MainActivity : Activity() {
                             "Не удалось составить план: " + (error.message ?: "неизвестная ошибка")
                         }
                         runOnUiThread {
-                            AlertDialog.Builder(this@MainActivity).setTitle("План VIRUS").setMessage(result).setPositiveButton("Закрыть", null).show()
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("План VIRUS")
+                                .setMessage(result)
+                                .setNeutralButton("Копировать текст") { _, _ ->
+                                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("План VIRUS", result))
+                                    Toast.makeText(this@MainActivity, "Весь текст плана скопирован", Toast.LENGTH_SHORT).show()
+                                }
+                                .setPositiveButton("Закрыть", null)
+                                .show()
                             isEnabled = true
                             text = "Составить план задачи"
                         }
