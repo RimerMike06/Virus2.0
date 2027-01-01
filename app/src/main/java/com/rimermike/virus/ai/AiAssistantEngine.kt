@@ -1,6 +1,7 @@
 package com.rimermike.virus.ai
 
 import com.rimermike.virus.core.AssistantToolRegistry
+import com.rimermike.virus.core.AgentRuntime
 import com.rimermike.virus.core.AutonomousTask
 import com.rimermike.virus.core.AutonomousStep
 import com.rimermike.virus.core.StepExecutionResult
@@ -52,30 +53,36 @@ class AiAssistantEngine(
             else registeredDescriptors.filter { it.id in allowedToolIds }
         val systemPrompt = buildSystemPrompt(descriptors, text, registeredToolIds)
         var pendingApproval: PendingToolApproval? = null
-        val answer = if (tools == null || descriptors.isEmpty()) {
-            provider.sendConversation(systemPrompt, context)
-        } else {
-            val toolOutcome = runToolConversation(
-                systemPrompt,
-                context.map { ProviderMessage(it.role, it.content) },
-                tools,
-                ToolKnowledgeCatalog.providerDefinitions(descriptors),
-                captureApprovalProposal = true
-            )
-            if (toolOutcome.pendingProposal != null) {
-                pendingApproval = PendingToolApproval(
-                    toolOutcome.pendingProposal.toolId,
-                    toolOutcome.pendingProposal.description,
-                    toolOutcome.pendingProposal.arguments
+        val explicitOutcome = if (tools == null || descriptors.isEmpty()) null
+            else resolveExplicitRequests(text, tools, descriptors)
+        val answer = when {
+            explicitOutcome?.pendingProposal != null -> {
+                val proposal = explicitOutcome.pendingProposal
+                pendingApproval = PendingToolApproval(proposal.toolId, proposal.description, proposal.arguments)
+                "VIRUS подготовил действие «${proposal.toolId}». Оно не выполнено и ожидает твоего одноразового подтверждения."
+            }
+            explicitOutcome != null -> explicitOutcome.answer
+            tools == null || descriptors.isEmpty() -> provider.sendConversation(systemPrompt, context)
+            else -> {
+                val toolOutcome = runToolConversation(
+                    systemPrompt,
+                    context.map { ProviderMessage(it.role, it.content) },
+                    tools,
+                    ToolKnowledgeCatalog.providerDefinitions(descriptors),
+                    captureApprovalProposal = true
                 )
-                "VIRUS подготовил действие «${pendingApproval!!.toolId}». Оно не выполнено и ожидает твоего одноразового подтверждения."
-            } else if (toolOutcome.answer.contains("не принял формат запроса с инструментами", ignoreCase = true)) {
-                provider.sendConversation(
-                    systemPrompt + "\n\nВызов инструментов недоступен у подключённых провайдеров. Отвечай только текстом и не утверждай, что выполнял действия.",
-                    context
-                )
-            } else {
-                toolOutcome.answer
+                if (toolOutcome.pendingProposal != null) {
+                    val proposal = toolOutcome.pendingProposal
+                    pendingApproval = PendingToolApproval(proposal.toolId, proposal.description, proposal.arguments)
+                    "VIRUS подготовил действие «${proposal.toolId}». Оно не выполнено и ожидает твоего одноразового подтверждения."
+                } else if (toolOutcome.answer.contains("не принял формат запроса с инструментами", ignoreCase = true)) {
+                    provider.sendConversation(
+                        systemPrompt + "\n\nВызов инструментов недоступен у подключённых провайдеров. Отвечай только текстом и не утверждай, что выполнял действия.",
+                        context
+                    )
+                } else {
+                    toolOutcome.answer
+                }
             }
         }
 
@@ -83,6 +90,70 @@ class AiAssistantEngine(
         memory.append(ChatMessage("user", text))
         memory.append(ChatMessage("assistant", answer))
         return AssistantReply(answer, memory.load(), pendingApproval)
+    }
+
+    /**
+     * Deterministic routing handles clearly phrased local commands before the
+     * model call. It shares the same schema and approval gates as LLM tool calls.
+     */
+    private fun resolveExplicitRequests(
+        userText: String,
+        registry: AssistantToolRegistry,
+        availableDescriptors: List<com.rimermike.virus.core.AssistantToolDescriptor>
+    ): ToolConversationOutcome? {
+        val requests = AgentRuntime(registry).resolveExplicitRequests(userText)
+        if (requests.isEmpty()) return null
+        val registered = availableDescriptors.associateBy { it.id }
+        val resolved = requests.map { request ->
+            val descriptor = registered[request.toolId]
+                ?: return ToolConversationOutcome(
+                    "Активный навык или политика VIRUS не разрешает инструмент ${request.toolId}. Ничего не выполнено.",
+                    blockedTools = requests.size
+                )
+            val schemaError = ToolKnowledgeCatalog.validateArguments(descriptor, request.arguments)
+            if (schemaError != null) {
+                return ToolConversationOutcome(
+                    "Явная команда не выполнена: параметры инструмента ${request.toolId} некорректны. $schemaError",
+                    blockedTools = requests.size
+                )
+            }
+            request to descriptor
+        }
+
+        val approvalRequests = resolved.filter { (request, _) ->
+            registry.requiresApproval(request.toolId, request.arguments)
+        }
+        if (approvalRequests.isNotEmpty()) {
+            if (requests.size != 1) {
+                return ToolConversationOutcome(
+                    "Команда содержит несколько операций, среди которых есть действие с побочным эффектом. Чтобы избежать частичного выполнения, ничего не запущено. Попроси выполнить такие действия по одному.",
+                    blockedTools = requests.size
+                )
+            }
+            val (request, descriptor) = approvalRequests.single()
+            return ToolConversationOutcome(
+                answer = "Ожидается подтверждение операции ${request.toolId}.",
+                blockedTools = 1,
+                pendingProposal = PendingToolProposal(request.toolId, descriptor.description, request.arguments)
+            )
+        }
+
+        if (resolved.any { (request, descriptor) ->
+                !ToolKnowledgeCatalog.mayAutoExecute(request.toolId, request.arguments, descriptor.risk, userText)
+            }) return null
+
+        val results = resolved.map { (request, _) ->
+            request.toolId to registry.execute(request.toolId, request.arguments)
+        }
+        val successes = results.count { it.second.success }
+        val failures = results.size - successes
+        return ToolConversationOutcome(
+            answer = results.joinToString("\n\n") { (id, result) ->
+                "[$id] " + (if (result.success) "Успешно: " else "Ошибка: ") + result.message
+            },
+            executedTools = successes,
+            failedTools = failures
+        )
     }
 
     /** Executes one planned task step; success requires at least one successful tool call. */
