@@ -70,6 +70,8 @@ class AutonomousTaskEngineTest {
         assertEquals(AutonomousTaskStatus.FAILED, task.status)
         assertEquals(1, attempts)
         assertEquals(AutonomousStepStatus.FAILED, task.steps.single().status)
+        assertTrue(task.steps.single().outcomeUnknown)
+        assertFalse(engine.canReplan(task.id))
     }
 
     @Test
