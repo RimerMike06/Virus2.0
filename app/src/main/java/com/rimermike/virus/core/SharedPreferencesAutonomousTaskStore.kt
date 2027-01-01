@@ -57,6 +57,7 @@ class SharedPreferencesAutonomousTaskStore(
         put("createdAtMillis", task.createdAtMillis)
         put("updatedAtMillis", task.updatedAtMillis)
         put("finalReport", task.finalReport ?: JSONObject.NULL)
+        put("replanCount", task.replanCount)
         put("steps", JSONArray().apply {
             task.steps.forEach { step ->
                 put(JSONObject().apply {
@@ -65,6 +66,7 @@ class SharedPreferencesAutonomousTaskStore(
                     put("status", step.status.name)
                     put("attempts", step.attempts)
                     put("lastResult", step.lastResult ?: JSONObject.NULL)
+                    put("outcomeUnknown", step.outcomeUnknown)
                 })
             }
         })
@@ -80,7 +82,8 @@ class SharedPreferencesAutonomousTaskStore(
                 instruction = item.getString("instruction"),
                 status = AutonomousStepStatus.valueOf(item.getString("status")),
                 attempts = item.getInt("attempts"),
-                lastResult = item.nullableString("lastResult")
+                lastResult = item.nullableString("lastResult"),
+                outcomeUnknown = item.optBoolean("outcomeUnknown", false)
             )
         }
         val currentStep = json.getInt("currentStep")
@@ -94,7 +97,8 @@ class SharedPreferencesAutonomousTaskStore(
             currentStep = currentStep,
             createdAtMillis = json.getLong("createdAtMillis"),
             updatedAtMillis = json.getLong("updatedAtMillis"),
-            finalReport = json.nullableString("finalReport")
+            finalReport = json.nullableString("finalReport"),
+            replanCount = json.optInt("replanCount", 0)
         )
     }
 
