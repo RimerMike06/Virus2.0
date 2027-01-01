@@ -40,6 +40,27 @@ class AndroidAppListTool(context: Context) : AndroidManagementTool(context.appli
 
 /** Launches an explicitly named launcher app; it never installs, disables or removes packages. */
 class AndroidAppLaunchTool(context: Context) : AndroidManagementTool(context.applicationContext) {
+    private fun resolvePackage(target: String): String? {
+        if (target.isBlank()) return null
+        val pm = app.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(launcher, 0).firstOrNull { info ->
+            info.activityInfo.packageName.equals(target, true) ||
+                info.loadLabel(pm).toString().equals(target, true)
+        }?.activityInfo?.packageName
+    }
+
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
+        val target = arguments["app"]?.trim().orEmpty()
+        val packageName = resolvePackage(target)
+            ?: error("Не найдено приложение для запуска: $target")
+        return arguments + mapOf(
+            "__virus_package_name" to packageName,
+            "__virus_resource_name" to "$target ($packageName)",
+            "__virus_resource_source" to "установленное приложение Android"
+        )
+    }
+
     override val descriptor = AssistantToolDescriptor(
         "android.app_launch",
         "Launch an installed app by its visible name or package name.",
@@ -50,17 +71,19 @@ class AndroidAppLaunchTool(context: Context) : AndroidManagementTool(context.app
         return try {
         val target = arguments["app"]?.trim().orEmpty()
         if (target.isBlank()) return ToolExecutionResult(false, "Укажи название приложения или package name.")
+        val expectedPackage = arguments["__virus_package_name"]
+            ?: return ToolExecutionResult(false, "Пакет приложения не был зафиксирован при подтверждении.")
+        val packageName = resolvePackage(target)
+            ?: return ToolExecutionResult(false, "Приложение больше недоступно: $target")
+        if (packageName != expectedPackage) {
+            return ToolExecutionResult(false, "Соответствие названия приложения изменилось после подтверждения. Ничего не запущено; повтори запрос.")
+        }
         val pm = app.packageManager
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val match = pm.queryIntentActivities(launcher, 0).firstOrNull { info ->
-            info.activityInfo.packageName.equals(target, true) ||
-                info.loadLabel(pm).toString().equals(target, true)
-        } ?: return ToolExecutionResult(false, "Не найдено доступное для запуска приложение: $target")
-        val launchIntent = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
+        val launchIntent = pm.getLaunchIntentForPackage(packageName)
             ?: return ToolExecutionResult(false, "У приложения нет доступной точки запуска.")
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(launchIntent)
-        ToolExecutionResult(true, "Команда запуска передана Android: ${match.loadLabel(pm)} (${match.activityInfo.packageName}).")
+        ToolExecutionResult(true, "Команда запуска передана Android: $target ($packageName).")
         } catch (e: Exception) { failed("Не удалось запустить приложение", e) }
     }
 }
