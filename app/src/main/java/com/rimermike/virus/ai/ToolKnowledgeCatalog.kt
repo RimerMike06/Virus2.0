@@ -108,7 +108,7 @@ object ToolKnowledgeCatalog {
             "android.device_info", "android.app_list", "android.clipboard_read",
             "android.share_file", "android.battery", "android.memory", "android.storage",
             "android.cpu", "android.thermal", "android.sensors", "android.network",
-            "network.diagnostics", "terminal.help" -> {
+            "network.diagnostics" -> {
                 fields = emptyList(); required = emptyList()
             }
             "android.app_launch", "android.app_info", "android.app_details",
