@@ -47,7 +47,7 @@ class ProjectAssistantContextProvider(
     companion object {
         private const val MAX_SOURCE_CHARS = 32_000
         private val PROJECT_INTENT = Regex(
-            "(?iu)\\b(project|code|source|repository|repo|код|проект|исходник|исходный код|файл|папк|программ|приложен|ошибк|класс|функци|метод|модул|зависимост)\\w*"
+            "(?iu)(project|code|source|repository|repo|код|проект|исходник|исходный код|файл|папк|программ|приложен|ошибк|класс|функци|метод|модул|зависимост)\\w*"
         )
     }
 }
