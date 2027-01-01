@@ -11,6 +11,7 @@ import java.util.Locale
 class AndroidVolumeTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
     override val descriptor = AssistantToolDescriptor("android.volume", "Read or set Android audio stream volume from 0 to 100 percent.", ActionRisk.SAFE)
+    override fun requiresApproval(arguments: Map<String, String>) = arguments["action"]?.equals("set", true) == true
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         return try {
@@ -51,6 +52,7 @@ class AndroidVolumeTool(context: Context) : AssistantTool {
 class AndroidBrightnessTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
     override val descriptor = AssistantToolDescriptor("android.brightness", "Read or set global screen brightness from 0 to 100 percent; Android may require Modify System Settings access.", ActionRisk.SAFE)
+    override fun requiresApproval(arguments: Map<String, String>) = arguments["action"]?.equals("set", true) == true
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         return try {
@@ -79,6 +81,7 @@ class AndroidBrightnessTool(context: Context) : AssistantTool {
 class AndroidSoundModeTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
     override val descriptor = AssistantToolDescriptor("android.sound_mode", "Read or set Android ringer mode: normal, vibrate or silent.", ActionRisk.SAFE)
+    override fun requiresApproval(arguments: Map<String, String>) = !arguments["mode"].isNullOrBlank()
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         return try {
