@@ -203,7 +203,7 @@ class AndroidNetworkDiagnosticsTool(private val context: Context) : AssistantToo
                 if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) add("VPN")
                 if (caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)) add("Bluetooth")
             }
-            ToolExecutionResult(true, "Транспорт: ${transports.joinToString().ifBlank { "не определён" }}\\nИнтернет: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}\\nПроверен системой: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}")
+            ToolExecutionResult(true, "Транспорт: ${transports.joinToString().ifBlank { "не определён" }}\nИнтернет: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}\nПроверен системой: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}")
         } catch (e: Exception) { ToolExecutionResult(false, "Диагностика сети не удалась: ${e.message}") }
     }
 }
