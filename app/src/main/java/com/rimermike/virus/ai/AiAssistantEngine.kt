@@ -201,7 +201,14 @@ VIRUS покажет пользователю инструмент и парам
         }
         return when {
             isProviderError(outcome.answer) ->
-                StepExecutionResult(false, outcome.answer, retryable = true)
+                // A provider error is retryable only when this attempt executed no
+                // tools. If any tool already ran, replaying the step could duplicate
+                // a side effect whose outcome is not fully known.
+                StepExecutionResult(
+                    false,
+                    outcome.answer,
+                    retryable = outcome.executedTools == 0 && outcome.failedTools == 0
+                )
             outcome.executedTools > 0 && outcome.failedTools == 0 && outcome.blockedTools == 0 ->
                 StepExecutionResult(true, outcome.answer)
             outcome.blockedTools > 0 ->
