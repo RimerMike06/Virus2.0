@@ -565,7 +565,7 @@ class CodeWorkshopPanel(
                     }
                 }
             }.distinctBy { it.revision + "\u0000" + it.content }
-                .sortedWith(compareBy<HistoricalFileVersion> { it.createdAtMillis }.thenBy { it.revision })
+                .sortedWith(compareByDescending<HistoricalFileVersion> { it.createdAtMillis }.thenByDescending { it.revision })
         }.getOrElse {
             showMessage("Не удалось прочитать историю файла: " + (it.message ?: it.javaClass.simpleName))
             return
@@ -592,11 +592,20 @@ class CodeWorkshopPanel(
                 (index + 1).toString() + ". " + version.label + status,
                 13, primary, true
             ))
+            val operationLabel = when (version.operationKind) {
+                "SINGLE" -> "Изменение одного файла"
+                "BATCH" -> "Пакетное изменение"
+                "LEGACY" -> "Старая запись истории"
+                else -> version.operationKind
+            }
+            val restoredLabel = version.restoredAtMillis?.let {
+                "\nОтменена: " + dateFormat.format(Date(it))
+            }.orEmpty()
             card.addView(text(
                 dateFormat.format(Date(version.createdAtMillis)) +
-                    " • тип: " + version.operationKind +
+                    " • " + operationLabel +
                     "\nРевизия: " + version.revision.take(20) +
-                    "\nОперация: " + version.operationId.take(12),
+                    "\nОперация: " + version.operationId.take(12) + restoredLabel,
                 10, secondary
             ))
             card.addView(actionButton("Просмотреть содержимое") {
