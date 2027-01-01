@@ -189,7 +189,11 @@ private class AndroidSafWorkspace(context: Context) {
             matches.isNotEmpty() -> null
             else -> {
                 val created = createFolder(parentPath, requestedName, pinnedTree)
-                ToolExecutionResult(true, "Папка «${name(created)}» не была создана ранее; VIRUS безопасно повторил подтверждённое действие.")
+                if (!isDirectory(created) || !name(created).equals(requestedName, ignoreCase = true)) {
+                    null
+                } else {
+                    ToolExecutionResult(true, "Папка «${name(created)}» не была создана ранее; VIRUS безопасно повторил подтверждённое действие.")
+                }
             }
         }
     } catch (_: Exception) {
