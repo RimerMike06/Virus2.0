@@ -9,7 +9,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
-import java.net.URLEncoder
 import java.util.UUID
 
 private object SafeNetwork {
@@ -32,7 +31,7 @@ private object SafeNetwork {
     private fun isPublic(address: InetAddress): Boolean =
         !address.isAnyLocalAddress && !address.isLoopbackAddress && !address.isLinkLocalAddress &&
             !address.isSiteLocalAddress && !address.isMulticastAddress &&
-            !(address is java.net.Inet6Address && address.hostAddress.substringBefore('%').startsWith("fc", true))
+            !(address is java.net.Inet6Address && address.hostAddress.substringBefore('%').startsWith("fc", true) || address.hostAddress.substringBefore('%').startsWith("fd", true))
 
     fun open(url: URL, method: String = "GET"): HttpURLConnection {
         val connection = url.openConnection() as HttpURLConnection
@@ -156,7 +155,7 @@ class AndroidUploadTool(context: Context) : AssistantTool {
                 ?: error("Сначала выбери файл через системный диалог.")
             val uri = Uri.parse(rawUri)
             val mime = app.contentResolver.getType(uri) ?: "application/octet-stream"
-            val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "upload.bin"
+            val name = (uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin").filter { it.isLetterOrDigit() || it in "._-" }.take(100).ifBlank { "upload.bin" }
             val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -190,19 +189,23 @@ class AndroidUploadTool(context: Context) : AssistantTool {
 
 class AndroidNetworkDiagnosticsTool(private val context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor("network.diagnostics", "Report Android connectivity transports and validated internet capability.", ActionRisk.SAFE)
-    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult = try {
-        val manager = this.context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = manager.activeNetwork ?: return ToolExecutionResult(true, "Активная сеть отсутствует.")
-        val caps = manager.getNetworkCapabilities(network) ?: return ToolExecutionResult(true, "Свойства активной сети недоступны.")
-        val transports = buildList {
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add("Wi-Fi")
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add("мобильная сеть")
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) add("Ethernet")
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) add("VPN")
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)) add("Bluetooth")
-        }
-        ToolExecutionResult(true, "Транспорт: ${transports.joinToString().ifBlank { "не определён" }}\nИнтернет: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}\nПроверен системой: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}")
-    } catch (e: Exception) { ToolExecutionResult(false, "Диагностика сети не удалась: ${e.message}") }
+    override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+        return try {
+            val manager = this.context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = manager.activeNetwork
+            if (network == null) return ToolExecutionResult(true, "Активная сеть отсутствует.")
+            val caps = manager.getNetworkCapabilities(network)
+                ?: return ToolExecutionResult(true, "Свойства активной сети недоступны.")
+            val transports = buildList {
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add("Wi-Fi")
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add("мобильная сеть")
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) add("Ethernet")
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) add("VPN")
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)) add("Bluetooth")
+            }
+            ToolExecutionResult(true, "Транспорт: ${transports.joinToString().ifBlank { "не определён" }}\\nИнтернет: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}\\nПроверен системой: ${caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}")
+        } catch (e: Exception) { ToolExecutionResult(false, "Диагностика сети не удалась: ${e.message}") }
+    }
 }
 
 object AndroidNetworkToolPack {
