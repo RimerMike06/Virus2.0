@@ -106,6 +106,18 @@ object SystemSelfDiagnostics {
                     ?: "No approved side-effect-free automated probe is defined for this tool."
                 lines += "[MANUAL] ${descriptor.id} | risk=${descriptor.risk}"
                 lines += reason
+                if (descriptor.risk == com.rimermike.virus.core.ActionRisk.DESTRUCTIVE) {
+                    // Registry rejects an unapproved destructive call before tool execution.
+                    val gateCheck = registry.execute(descriptor.id, emptyMap())
+                    val blocked = !gateCheck.success &&
+                        gateCheck.message.contains("подтверждение", ignoreCase = true)
+                    if (blocked) {
+                        lines += "[GUARD PASS] Destructive action is blocked without explicit approval."
+                    } else {
+                        failed++
+                        lines += "[GUARD FAIL] Destructive action was not safely blocked: ${gateCheck.message}"
+                    }
+                }
             } else {
                 val result = try {
                     registry.execute(probe.id, probe.args)
