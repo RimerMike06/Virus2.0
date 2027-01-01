@@ -1293,7 +1293,13 @@ class MainActivity : Activity() {
         }
         val descriptor = app.toolRegistry.descriptors().firstOrNull { it.id == toolId }
         if (descriptor == null || !app.toolRegistry.requiresApproval(toolId, arguments)) {
-            showMessage("Инструмент не найден или для этих параметров не требуется подтверждение. Задача оставлена на паузе.")
+            aiExecutor.execute {
+                app.taskEngine.cancel(task.id)
+                AutonomousTaskWorker.cancelApprovalNotification(this@MainActivity, task.id)
+                runOnUiThread {
+                    showMessage("Инструмент недоступен или параметры больше не требуют подтверждения. Задача безопасно остановлена; действие не выполнялось.")
+                }
+            }
             return
         }
         val summary = buildString {
