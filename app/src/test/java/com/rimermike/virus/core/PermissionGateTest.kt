@@ -28,6 +28,32 @@ class PermissionGateTest {
         assertFalse(gate.consume(approval, "tool", emptyMap()))
     }
 
+    @Test fun registryRequiresApprovalForArgumentSensitiveWriteEvenWhenDescriptorIsSafe() {
+        val registry = AssistantToolRegistry()
+        registry.register(object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor(
+                "android.volume", "Read or set volume", ActionRisk.SAFE
+            )
+            override fun requiresApproval(arguments: Map<String, String>) =
+                arguments["action"] == "set"
+            override fun execute(
+                arguments: Map<String, String>,
+                context: ToolExecutionContext
+            ) = ToolExecutionResult(context.explicitlyConfirmed, "volume changed")
+        })
+        val readArgs = mapOf("action" to "get")
+        assertFalse(registry.requiresApproval("android.volume", readArgs))
+        assertTrue(registry.execute("android.volume", readArgs).success)
+
+        val writeArgs = mapOf("action" to "set", "level" to "50")
+        assertTrue(registry.requiresApproval("android.volume", writeArgs))
+        assertFalse(registry.execute("android.volume", writeArgs).success)
+        val approval = registry.approve("android.volume", writeArgs)
+        assertNotNull(approval)
+        assertTrue(registry.execute("android.volume", writeArgs, approval).success)
+        assertFalse(registry.execute("android.volume", writeArgs, approval).success)
+    }
+
     @Test fun registryRequiresOneUseApprovalForRequiresConfirmationRisk() {
         val registry = AssistantToolRegistry()
         registry.register(object : AssistantTool {
