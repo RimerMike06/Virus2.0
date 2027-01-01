@@ -180,6 +180,53 @@ class AutonomousTaskEngineTest {
     }
 
     @Test
+    fun interruptedApprovalIsReconciledAndNotExecutedAgainWhenAlreadyApplied() {
+        val store = InMemoryStore()
+        var executions = 0
+        val executor = AutonomousStepExecutor { _, _ ->
+            executions++
+            StepExecutionResult(false, "Ожидается подтверждение", waitingForApproval = true)
+        }
+        val firstEngine = AutonomousTaskEngine(store, executor)
+        val waiting = firstEngine.submit("Создать папку", "Папка существует", listOf("Создать папку"))
+        assertTrue(firstEngine.beginApproval(waiting.id))
+
+        val recoveredEngine = AutonomousTaskEngine(
+            store,
+            executor,
+            approvalRecovery = AutonomousApprovalRecovery { _, _ ->
+                StepExecutionResult(true, "Папка уже существует; действие не повторялось.")
+            }
+        )
+        val recovered = recoveredEngine.resume(waiting.id)
+
+        assertEquals(AutonomousTaskStatus.COMPLETED, recovered.status)
+        assertEquals(AutonomousStepStatus.SUCCEEDED, recovered.steps.single().status)
+        assertEquals(1, executions)
+    }
+
+    @Test
+    fun interruptedApprovalRemainsUnknownWhenVerifierCannotProveOutcome() {
+        val store = InMemoryStore()
+        val executor = AutonomousStepExecutor { _, _ ->
+            StepExecutionResult(false, "Ожидается подтверждение", waitingForApproval = true)
+        }
+        val firstEngine = AutonomousTaskEngine(store, executor)
+        val waiting = firstEngine.submit("Создать папку", "Папка существует", listOf("Создать папку"))
+        assertTrue(firstEngine.beginApproval(waiting.id))
+
+        val recoveredEngine = AutonomousTaskEngine(
+            store,
+            executor,
+            approvalRecovery = AutonomousApprovalRecovery { _, _ -> null }
+        )
+        val recovered = recoveredEngine.resume(waiting.id)
+
+        assertEquals(AutonomousTaskStatus.APPROVAL_EXECUTING, recovered.status)
+        assertEquals(AutonomousStepStatus.PENDING, recovered.steps.single().status)
+    }
+
+    @Test
     fun cancelStopsTask() {
         val store = InMemoryStore()
         val engine = AutonomousTaskEngine(store, AutonomousStepExecutor { _, _ ->
