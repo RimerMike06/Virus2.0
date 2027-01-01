@@ -24,6 +24,7 @@ import android.widget.Toast
 import org.json.JSONObject
 import com.rimermike.virus.security.ApiCredentialStore
 import com.rimermike.virus.ai.AiProviderClient
+import com.rimermike.virus.ai.PendingToolApproval
 import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
@@ -112,8 +113,10 @@ class MainActivity : Activity() {
                     text = "Отправка…"
                     answer.text = "VIRUS подключается к ИИ…"
                     aiExecutor.execute {
+                        var pendingApproval: PendingToolApproval? = null
                         val result = try {
                             val reply = assistant.reply(prompt, toolRegistry)
+                            pendingApproval = reply.pendingToolApproval
                             val transcript = reply.conversation.joinToString("\n\n") { item ->
                                 (if (item.role == "user") "Ты" else "VIRUS") + ":\n" + item.content
                             }
@@ -123,6 +126,7 @@ class MainActivity : Activity() {
                         }
                         runOnUiThread {
                             answer.text = result
+                            pendingApproval?.let { showChatToolApproval(it, answer) }
                             isEnabled = true
                             text = "Отправить ИИ"
                         }
@@ -1155,6 +1159,51 @@ class MainActivity : Activity() {
         } else {
             "Провайдер не настроен"
         }
+    }
+
+    private fun showChatToolApproval(proposal: PendingToolApproval, output: TextView) {
+        val descriptor = toolRegistry.descriptors().firstOrNull { it.id == proposal.toolId }
+        if (descriptor == null || !toolRegistry.requiresApproval(proposal.toolId, proposal.arguments)) {
+            output.append("\n\nVIRUS: Инструмент больше недоступен или параметры изменились. Ничего не выполнено.")
+            return
+        }
+        val summary = buildString {
+            append("Инструмент: ").append(proposal.toolId)
+            append("\n").append(proposal.description)
+            append("\n\nТочные параметры:")
+            if (proposal.arguments.isEmpty()) append("\n(нет)") else proposal.arguments.forEach { (key, value) ->
+                append("\n").append(key).append(" = ").append(value.take(500))
+            }
+            append("\n\nVIRUS пока не выполнял это действие. Подтверждение относится только к указанным параметрам и одному вызову.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Подтверждение действия VIRUS")
+            .setMessage(summary)
+            .setPositiveButton("Выполнить") { _, _ ->
+                aiExecutor.execute {
+                    val result = try {
+                        val approval = toolRegistry.approve(proposal.toolId, proposal.arguments)
+                            ?: throw IllegalStateException("Не удалось создать одноразовое подтверждение.")
+                        toolRegistry.execute(proposal.toolId, proposal.arguments, approval)
+                    } catch (error: Exception) {
+                        com.rimermike.virus.core.ToolExecutionResult(false, error.message ?: error.javaClass.simpleName)
+                    }
+                    assistant.recordApprovedToolResult(proposal.toolId, result.message, result.success)
+                    runOnUiThread {
+                        output.append(
+                            "\n\nVIRUS: " +
+                                (if (result.success) "Действие выполнено: " else "Действие не выполнено: ") +
+                                result.message
+                        )
+                    }
+                }
+            }
+            .setNegativeButton("Отклонить") { _, _ ->
+                assistant.recordApprovedToolResult(proposal.toolId, "Пользователь отклонил действие.", false)
+                output.append("\n\nVIRUS: Действие отклонено. Ничего не выполнено.")
+            }
+            .setNeutralButton("Позже", null)
+            .show()
     }
 
     private fun showAutonomousTaskDetails(taskId: String) {
