@@ -18,6 +18,11 @@ class ToolApproval internal constructor(internal val nonce: String, internal val
 
 interface AssistantTool {
     val descriptor: AssistantToolDescriptor
+
+    /** Mixed read/write tools may decide from exact arguments whether approval is needed. */
+    fun requiresApproval(arguments: Map<String, String>): Boolean =
+        descriptor.risk != ActionRisk.SAFE
+
     fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult
 }
 
@@ -64,12 +69,15 @@ class AssistantToolRegistry(private val permissionGate: PermissionGate = Permiss
     fun unregister(id: String): Boolean = tools.remove(id) != null
 
     /** Call only after explicit user confirmation of this exact destructive operation. */
+    fun requiresApproval(id: String, arguments: Map<String, String>): Boolean =
+        tools[id]?.requiresApproval(arguments) ?: true
+
     fun approve(id: String, arguments: Map<String, String>): ToolApproval? =
-        tools[id]?.takeIf { it.descriptor.risk != ActionRisk.SAFE }?.let { permissionGate.approve(id, arguments) }
+        tools[id]?.takeIf { it.requiresApproval(arguments) }?.let { permissionGate.approve(id, arguments) }
 
     fun execute(id: String, arguments: Map<String, String>, approval: ToolApproval? = null): ToolExecutionResult {
         val tool = tools[id] ?: return ToolExecutionResult(false, "Инструмент не найден: $id")
-        val requiresApproval = tool.descriptor.risk != ActionRisk.SAFE
+        val requiresApproval = tool.requiresApproval(arguments)
         if (requiresApproval && !permissionGate.consume(approval, id, arguments)) {
             return ToolExecutionResult(false, "Операция отменена: требуется отдельное одноразовое подтверждение именно этого действия.")
         }
