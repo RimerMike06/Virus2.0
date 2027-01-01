@@ -45,8 +45,12 @@ class AiAssistantEngine(
         require(text.isNotBlank()) { "Сообщение пустое." }
         val previous = memory.load()
         val context = (previous + ChatMessage("user", text)).takeLast(MAX_CONTEXT_MESSAGES)
-        val descriptors = tools?.descriptors().orEmpty()
-        val systemPrompt = buildSystemPrompt(descriptors, text)
+        val registeredDescriptors = tools?.descriptors().orEmpty()
+        val registeredToolIds = registeredDescriptors.map { it.id }.toSet()
+        val allowedToolIds = skillStore?.allowedToolIdsFor(text, registeredToolIds)
+        val descriptors = if (allowedToolIds == null) registeredDescriptors
+            else registeredDescriptors.filter { it.id in allowedToolIds }
+        val systemPrompt = buildSystemPrompt(descriptors, text, registeredToolIds)
         var pendingApproval: PendingToolApproval? = null
         val answer = if (tools == null || descriptors.isEmpty()) {
             provider.sendConversation(systemPrompt, context)
@@ -88,7 +92,14 @@ class AiAssistantEngine(
         step: AutonomousStep,
         tools: AssistantToolRegistry
     ): StepExecutionResult {
-        val descriptors = tools.descriptors()
+        val registeredDescriptors = tools.descriptors()
+        val registeredToolIds = registeredDescriptors.map { it.id }.toSet()
+        val allowedToolIds = skillStore?.allowedToolIdsFor(step.instruction, registeredToolIds)
+        val descriptors = if (allowedToolIds == null) registeredDescriptors
+            else registeredDescriptors.filter { it.id in allowedToolIds }
+        if (descriptors.isEmpty()) {
+            return StepExecutionResult(false, "Активные навыки не разрешают ни одного инструмента для этого шага. Шаг остановлен без выполнения.")
+        }
         val prompt = """
 Цель автономной задачи: ${task.goal}
 Критерий успеха всей задачи: ${task.successCriteria}
@@ -102,7 +113,7 @@ class AiAssistantEngine(
 VIRUS покажет пользователю инструмент и параметры для одноразового подтверждения.
 """.trimIndent()
         val outcome = runToolConversation(
-            buildSystemPrompt(descriptors, step.instruction),
+            buildSystemPrompt(descriptors, step.instruction, registeredToolIds),
             listOf(ProviderMessage("user", prompt)),
             tools,
             ToolKnowledgeCatalog.providerDefinitions(descriptors),
@@ -133,10 +144,11 @@ VIRUS покажет пользователю инструмент и парам
 
     private fun buildSystemPrompt(
         descriptors: List<com.rimermike.virus.core.AssistantToolDescriptor>,
-        userText: String
+        userText: String,
+        registeredToolIds: Set<String> = descriptors.map { it.id }.toSet()
     ): String {
         val catalog = if (descriptors.isEmpty()) "" else ToolKnowledgeCatalog.render(descriptors)
-        val skills = skillStore?.renderForPrompt(userText, descriptors.map { it.id }.toSet()).orEmpty()
+        val skills = skillStore?.renderForPrompt(userText, registeredToolIds).orEmpty()
         return listOf(VirusPersona.SYSTEM_PROMPT, catalog, skills)
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
@@ -171,7 +183,7 @@ VIRUS покажет пользователю инструмент и парам
             // from a batch that also contains a side-effecting operation.
             val approvalCandidates = response.toolCalls.mapNotNull { call ->
                 if (call.id.isBlank() || !call.argumentsValid) return@mapNotNull null
-                val id = ToolKnowledgeCatalog.toolIdForFunction(call.functionName, registry.descriptors())
+                val id = definitions.firstOrNull { it.functionName == call.functionName }?.id
                     ?: return@mapNotNull null
                 val args = call.arguments.toStringMap()
                 val descriptor = registry.descriptors().firstOrNull { it.id == id }
@@ -215,7 +227,7 @@ VIRUS покажет пользователю инструмент и парам
             )
 
             response.toolCalls.take(MAX_TOOL_CALLS_PER_ROUND).forEach { call ->
-                val toolId = ToolKnowledgeCatalog.toolIdForFunction(call.functionName, registry.descriptors())
+                val toolId = definitions.firstOrNull { it.functionName == call.functionName }?.id
                 val args = call.arguments.toStringMap()
                 val descriptor = toolId?.let { id -> registry.descriptors().firstOrNull { it.id == id } }
                 val result = when {
