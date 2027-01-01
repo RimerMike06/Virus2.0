@@ -11,13 +11,15 @@ data class AgentRunResult(
     val output: String? = null
 )
 
+data class AgentToolRequest(val toolId: String, val arguments: Map<String, String>)
+
 /** Conservative router for explicit diagnostics, app management, settings and terminal requests. */
 class AgentRuntime(private val tools: AssistantToolRegistry) {
-    fun handleExplicitRequest(userText: String): AgentRunResult {
+    fun resolveExplicitRequests(userText: String): List<AgentToolRequest> {
         val normalized = userText.trim()
         val lower = normalized.lowercase(Locale.ROOT)
         val terminalCommand = extractTerminalCommand(normalized)
-        if (terminalCommand != null) return runOne("terminal.read_only", mapOf("command" to terminalCommand))
+        if (terminalCommand != null) return listOf(AgentToolRequest("terminal.read_only", mapOf("command" to terminalCommand)))
 
         val requested = linkedMapOf<String, Map<String, String>>()
         if (listOf("прочитай выбранный файл", "прочти выбранный файл", "прочитай открытый файл", "содержимое выбранного файла").any(lower::contains)) {
@@ -101,20 +103,22 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         resolveAndroidDiagnostics(lower)
             .filterNot { it == "android.network" && settingsTarget != null }
             .forEach { requested[it] = emptyMap() }
-        if (requested.isEmpty()) return AgentRunResult(AgentStage.NO_TOOL_REQUEST)
+        if (requested.isEmpty()) return emptyList()
+        return requested.map { (id, args) -> AgentToolRequest(id, args) }
+    }
 
-        val results = requested.map { (id, args) -> id to tools.execute(id, args) }
+    fun handleExplicitRequest(userText: String): AgentRunResult {
+        val requests = resolveExplicitRequests(userText)
+        if (requests.isEmpty()) return AgentRunResult(AgentStage.NO_TOOL_REQUEST)
+        val results = requests.map { request ->
+            request.toolId to tools.execute(request.toolId, request.arguments)
+        }
         val success = results.all { it.second.success }
         return AgentRunResult(
             if (success) AgentStage.TOOL_EXECUTED else AgentStage.TOOL_REJECTED,
-            requested.keys.joinToString(","),
+            requests.joinToString(",") { it.toolId },
             results.joinToString("\n\n") { (id, result) -> "[$id] ${result.message}" }
         )
-    }
-
-    private fun runOne(id: String, args: Map<String, String>): AgentRunResult {
-        val result = tools.execute(id, args)
-        return AgentRunResult(if (result.success) AgentStage.TOOL_EXECUTED else AgentStage.TOOL_REJECTED, id, result.message)
     }
 
     private fun extractTarget(original: String, lower: String, prefixes: List<String>): String? {
@@ -161,14 +165,14 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
 
     private fun resolveAndroidDiagnostics(value: String): List<String> {
         val ids = linkedSetOf<String>()
-        if (listOf("батаре", "заряд", "аккумулятор").any(value::contains)) ids += "android.battery"
-        if (listOf("оперативн", "озу", "памят").any(value::contains) || Regex("(?<![a-z0-9])ram(?![a-z0-9])").containsMatchIn(value)) ids += "android.memory"
-        if (listOf("накопител", "свободное место", "хранилищ", "storage").any(value::contains)) ids += "android.storage"
-        if (listOf("процессор", "cpu", "ядра процессора").any(value::contains)) ids += "android.cpu"
-        if (listOf("температур", "перегрев", "thermal").any(value::contains)) ids += "android.thermal"
-        if (listOf("датчик", "сенсор").any(value::contains)) ids += "android.sensors"
-        if (listOf("сеть", "подключен", "интернет", "wi-fi", "wifi").any(value::contains)) ids += "android.network"
-        if (listOf("модель телефона", "версия android", "информация об устройстве").any(value::contains)) ids += "android.device_info"
+        if (listOf("состояние батареи", "уровень заряда", "заряд батареи", "battery status").any(value::contains)) ids += "android.battery"
+        if (listOf("оперативная память", "сколько ram", "состояние ram", "memory usage").any(value::contains)) ids += "android.memory"
+        if (listOf("свободное место", "состояние хранилища", "объём накопителя", "storage status").any(value::contains)) ids += "android.storage"
+        if (listOf("характеристики процессора", "информация о cpu", "cpu info").any(value::contains)) ids += "android.cpu"
+        if (listOf("температурный статус", "проверь перегрев", "thermal status").any(value::contains)) ids += "android.thermal"
+        if (listOf("список датчиков", "какие датчики", "sensor list").any(value::contains)) ids += "android.sensors"
+        if (listOf("состояние подключения", "тип подключения", "информация о сети", "network status").any(value::contains)) ids += "android.network"
+        if (listOf("модель телефона", "версия android", "информация об устройстве", "device info").any(value::contains)) ids += "android.device_info"
         return ids.toList()
     }
 
