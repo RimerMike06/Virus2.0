@@ -161,6 +161,24 @@ class AutonomousTaskEngine(
             return resolveApproval(taskId, approved = true, executionResult = recovered)
         }
         if (task.status in terminalStatuses || task.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL) return task
+        // RUNNING is checkpointed before invoking a step. If the step itself is
+        // still RUNNING after process recreation, it may already have produced an
+        // external side effect. Never invoke it again without a tool-specific proof.
+        if (task.status == AutonomousTaskStatus.RUNNING) {
+            val interrupted = task.steps.getOrNull(task.currentStep)
+            if (interrupted?.status == AutonomousStepStatus.RUNNING) {
+                val failed = interrupted.copy(
+                    status = AutonomousStepStatus.FAILED,
+                    lastResult = "Процесс прервался во время шага. Итог действия неизвестен; автоматический повтор запрещён.",
+                    outcomeUnknown = true
+                )
+                return finish(
+                    task.withStep(task.currentStep, failed),
+                    AutonomousTaskStatus.FAILED,
+                    "Задача остановлена после прерывания шага с неизвестным результатом. Требуется ручная проверка."
+                )
+            }
+        }
         return run(taskId)
     }
 
