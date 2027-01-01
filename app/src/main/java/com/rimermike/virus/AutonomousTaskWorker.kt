@@ -48,6 +48,18 @@ class AutonomousTaskWorker(
                 )
                 task = app.taskEngine.resume(task.id)
             }
+            if (task.status == AutonomousTaskStatus.FAILED) {
+                val failedStep = task.steps.getOrNull(task.currentStep)
+                runCatching {
+                    ErrorAnalysisStore(applicationContext).record(
+                        taskId = task.id,
+                        stage = ErrorStage.TOOL_EXECUTION,
+                        kind = if (failedStep?.outcomeUnknown == true) ErrorKind.SIDE_EFFECT_UNKNOWN else ErrorKind.TOOL_REPORTED_FAILURE,
+                        evidence = failedStep?.lastResult?.takeIf { it.isNotBlank() }
+                            ?: task.finalReport.orEmpty().ifBlank { "Автономная задача завершилась со статусом FAILED." }
+                    )
+                }
+            }
             when (task.status) {
                 AutonomousTaskStatus.COMPLETED ->
                     app.strategyMemory.recordOutcome(task.id, StrategyOutcome.EXECUTION_COMPLETED, task.finalReport.orEmpty())
@@ -87,6 +99,14 @@ class AutonomousTaskWorker(
                 AutonomousTaskStatus.RUNNING -> Result.retry()
             }
         } catch (error: Exception) {
+            runCatching {
+                ErrorAnalysisStore(applicationContext).record(
+                    taskId = taskId,
+                    stage = ErrorStage.WORKER_ORCHESTRATION,
+                    kind = ErrorKind.EXECUTOR_EXCEPTION,
+                    evidence = error.message ?: error.javaClass.simpleName
+                )
+            }
             if (runAttemptCount < MAX_WORK_RETRIES) Result.retry()
             else Result.failure(workDataOf("error" to (error.message ?: error.javaClass.simpleName)))
         }
