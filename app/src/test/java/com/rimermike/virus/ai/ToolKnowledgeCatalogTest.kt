@@ -22,9 +22,10 @@ class ToolKnowledgeCatalogTest {
             "network.upload", "network.wifi", "network.diagnostics",
             "android.battery", "android.memory", "android.storage", "android.cpu",
             "android.thermal", "android.sensors", "android.network",
-            "android.notifications", "android.dnd", "terminal.read_only"
+            "android.notifications", "android.dnd", "terminal.read_only",
+            "android.screen_tree", "android.screen_screenshot", "android.screen_tap", "android.screen_swipe"
         )
-        assertEquals(42, expected.size)
+        assertEquals(46, expected.size)
         assertEquals(expected, ToolKnowledgeCatalog.documentedToolIds)
     }
 
@@ -75,6 +76,8 @@ class ToolKnowledgeCatalogTest {
         assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.file_delete", mapOf("uri" to "content://x"), ActionRisk.DESTRUCTIVE, "Удали файл"))
         assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.file_list", emptyMap(), ActionRisk.REQUIRES_CONFIRMATION, "Покажи список файлов"))
         assertFalse(ToolKnowledgeCatalog.mayAutoExecute("network.wifi", mapOf("action" to "open"), ActionRisk.SAFE, "Открой Wi-Fi"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.screen_tree", emptyMap(), ActionRisk.REQUIRES_CONFIRMATION, "Прочитай экран"))
+        assertFalse(ToolKnowledgeCatalog.mayAutoExecute("android.screen_tap", mapOf("text" to "Отправить"), ActionRisk.REQUIRES_CONFIRMATION, "Нажми отправить"))
     }
 
     @Test
