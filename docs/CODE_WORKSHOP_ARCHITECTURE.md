@@ -180,7 +180,7 @@ The initial Stage 1 foundation is now present in the repository:
 - Workspace services and the bounded project-understanding service exposed from `VirusApplication`.
 - A rebuildable scanner that detects common project types and source languages, skips generated/dependency directories, and selects bounded source context.
 
-This is a foundation, not a complete project editor. Stage 2 includes bounded project-tree inspection, project-type/language detection, selected source context, project-scoped assistant integration, and a bounded heuristic symbol/import index. The initial Source & Patch Engine now supports exact-text replacement previews, expected-occurrence checks, revision-bound application, and guarded restoration from a returned in-memory snapshot. Durable snapshot persistence, richer structured edits, and direct UI/approval-flow integration remain future work. Android SAF providers do not offer a portable atomic compare-and-swap for file writes; the provider checks the revision immediately before writing and treats post-open failures as ambiguous.
+This is a foundation, not a complete project editor. Stage 2 includes bounded project-tree inspection, project-type/language detection, selected source context, project-scoped assistant integration, and a bounded heuristic symbol/import index. The initial Source & Patch Engine now supports exact-text replacement previews, expected-occurrence checks, revision-bound application, and guarded restoration from a returned in-memory snapshot. An encrypted app-private snapshot store is now available as a separate service, but automatic capture/retrieval by the patch engine is not yet wired. Exact approval-token binding, richer structured edits, and direct UI/central approval-flow integration remain future work. Android SAF providers do not offer a portable atomic compare-and-swap for file writes; the provider checks the revision immediately before writing and treats post-open failures as ambiguous.
 
 ## Staged implementation
 
@@ -208,7 +208,7 @@ This is a foundation, not a complete project editor. Stage 2 includes bounded pr
 - Bind previews to the revision read from the provider; re-read and validate content/revision before applying.
 - Require an explicit approval signal at the engine boundary before any write.
 - Return an original-content snapshot and support restoration only while the file still matches the revision produced by the patch.
-- Remaining: durable snapshot storage, richer structured edits, UI integration with the central approval flow, and exposure through the tool registry with risk classifications.
+- Added: an app-private, AES-GCM/Android-Keystore encrypted snapshot store with workspace-scoped reads, opaque IDs, bounded payloads, and atomic publication of each stored file. Remaining: automatic patch-engine integration with the store, exact approval-token binding to a preview digest/workspace/path/revision, UI integration with the central approval flow, richer structured edits, and exposure through the tool registry with risk classifications.
 
 ### Stage 4 — Toolchain and Terminal 2.0
 
