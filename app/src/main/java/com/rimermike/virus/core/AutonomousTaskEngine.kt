@@ -229,7 +229,13 @@ class AutonomousTaskEngine(
             val result = try {
                 executor.execute(task, runningStep)
             } catch (error: Exception) {
-                StepExecutionResult(false, error.message ?: error.javaClass.simpleName, retryable = true)
+                // An exception does not prove that the executor had no side effect.
+                // Keep the task failed and visible instead of blindly replaying it.
+                StepExecutionResult(
+                    false,
+                    error.message ?: error.javaClass.simpleName,
+                    retryable = false
+                )
             }
 
             if (result.waitingForApproval) {
