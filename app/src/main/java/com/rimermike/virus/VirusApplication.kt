@@ -133,7 +133,7 @@ class VirusApplication : Application() {
                 return details + ". План только составлен: он не сохранён и не запущен."
             }
             val task = taskEngine.create(plan.title, plan.successCriteria, plan.steps)
-            strategyMemory.recordPlan(task.id, text, plan.chosenStrategy, plan.strategyRationale, plan.alternativesConsidered)
+            runCatching { strategyMemory.recordPlan(task.id, text, plan.chosenStrategy, plan.strategyRationale, plan.alternativesConsidered) }
             AutonomousTaskWorker.enqueue(this, task.id)
             val automatic = !explicitExecution
             return details + if (automatic) {
