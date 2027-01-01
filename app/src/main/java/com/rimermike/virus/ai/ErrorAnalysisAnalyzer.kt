@@ -1,16 +1,9 @@
 package com.rimermike.virus.ai
 
-/**
- * Produces cautious diagnostic hypotheses from recorded observations.
- * A heuristic match is never treated as a verified root cause.
- */
+/** Produces cautious diagnostic hypotheses; heuristic matches are never verified causes. */
 enum class ErrorCauseCategory {
-    PLANNING_OR_CONSTRAINTS,
-    TOOL_OR_PERMISSION,
-    NETWORK_OR_PROVIDER,
-    PARTIAL_SIDE_EFFECT,
-    RESULT_VERIFICATION,
-    UNKNOWN
+    PLANNING_OR_CONSTRAINTS, TOOL_OR_PERMISSION, NETWORK_OR_PROVIDER,
+    PARTIAL_SIDE_EFFECT, RESULT_VERIFICATION, UNKNOWN
 }
 
 data class ErrorCauseHypothesis(
@@ -30,31 +23,17 @@ data class ErrorPattern(
 
 object ErrorAnalysisAnalyzer {
     fun classify(entry: ErrorAnalysisEntry): ErrorCauseHypothesis {
-        val evidence = entry.evidence.lowercase()
         val explicitCause = entry.cause?.takeIf { entry.causeVerified }
         if (explicitCause != null) {
-            return ErrorCauseHypothesis(categoryFor(entry), 100, explicitCause, true)
+            val category = categoryFor(entry, explicitCause)
+            return ErrorCauseHypothesis(category, 100, explicitCause, true)
         }
-        val category = when {
-            entry.kind == ErrorKind.SIDE_EFFECT_UNKNOWN ->
-                ErrorCauseCategory.PARTIAL_SIDE_EFFECT
-            entry.stage == ErrorStage.PLANNING || entry.kind == ErrorKind.PLAN_REJECTED ->
-                ErrorCauseCategory.PLANNING_OR_CONSTRAINTS
-            entry.stage == ErrorStage.RESULT_CHECK ->
-                ErrorCauseCategory.RESULT_VERIFICATION
-            listOf("permission", "разрешен", "denied", "securityexception").any { it in evidence } ->
-                ErrorCauseCategory.TOOL_OR_PERMISSION
-            listOf("timeout", "timed out", "network", "соединен", "http", "provider", "сеть").any { it in evidence } ->
-                ErrorCauseCategory.NETWORK_OR_PROVIDER
-            entry.stage == ErrorStage.TOOL_EXECUTION ->
-                ErrorCauseCategory.TOOL_OR_PERMISSION
-            else -> ErrorCauseCategory.UNKNOWN
-        }
+        val category = categoryFor(entry, entry.evidence)
         val rationale = when (category) {
-            ErrorCauseCategory.PLANNING_OR_CONSTRAINTS -> "Сбой связан с этапом планирования или отклонением плана; конкретная причина не доказана."
-            ErrorCauseCategory.TOOL_OR_PERMISSION -> "Наблюдение указывает на инструмент или разрешения; требуется проверить доступность и параметры."
-            ErrorCauseCategory.NETWORK_OR_PROVIDER -> "В тексте есть признаки сетевого сбоя или ошибки провайдера; стабильность причины не подтверждена."
-            ErrorCauseCategory.PARTIAL_SIDE_EFFECT -> "Побочный эффект мог произойти частично; повторять действие автоматически небезопасно."
+            ErrorCauseCategory.PLANNING_OR_CONSTRAINTS -> "Сбой связан с планированием или отклонением плана; точная причина не доказана."
+            ErrorCauseCategory.TOOL_OR_PERMISSION -> "Есть признаки проблемы инструмента или разрешений; требуется проверить доступ и параметры."
+            ErrorCauseCategory.NETWORK_OR_PROVIDER -> "Есть признаки сетевого сбоя или ошибки провайдера; причина не подтверждена."
+            ErrorCauseCategory.PARTIAL_SIDE_EFFECT -> "Побочный эффект мог произойти частично; автоматический повтор небезопасен."
             ErrorCauseCategory.RESULT_VERIFICATION -> "Сбой возник при проверке результата; фактическое состояние требует отдельной сверки."
             ErrorCauseCategory.UNKNOWN -> "Недостаточно признаков для классификации причины."
         }
@@ -65,6 +44,21 @@ object ErrorAnalysisAnalyzer {
             ErrorCauseCategory.UNKNOWN -> 0
         }
         return ErrorCauseHypothesis(category, confidence, rationale, false)
+    }
+
+    private fun categoryFor(entry: ErrorAnalysisEntry, text: String): ErrorCauseCategory {
+        val evidence = text.lowercase()
+        return when {
+            entry.kind == ErrorKind.SIDE_EFFECT_UNKNOWN -> ErrorCauseCategory.PARTIAL_SIDE_EFFECT
+            entry.stage == ErrorStage.PLANNING || entry.kind == ErrorKind.PLAN_REJECTED -> ErrorCauseCategory.PLANNING_OR_CONSTRAINTS
+            entry.stage == ErrorStage.RESULT_CHECK -> ErrorCauseCategory.RESULT_VERIFICATION
+            listOf("permission", "разрешен", "denied", "securityexception").any { it in evidence } ->
+                ErrorCauseCategory.TOOL_OR_PERMISSION
+            listOf("timeout", "timed out", "network", "соединен", "http", "provider", "сеть").any { it in evidence } ->
+                ErrorCauseCategory.NETWORK_OR_PROVIDER
+            entry.stage == ErrorStage.TOOL_EXECUTION -> ErrorCauseCategory.TOOL_OR_PERMISSION
+            else -> ErrorCauseCategory.UNKNOWN
+        }
     }
 
     fun recurringPatterns(entries: List<ErrorAnalysisEntry>, minimumOccurrences: Int = 2): List<ErrorPattern> {
@@ -82,13 +76,5 @@ object ErrorAnalysisAnalyzer {
                 ErrorPattern(key.first, key.second, grouped.size, grouped.map { it.taskId }.distinct(), recommendation)
             }
             .sortedByDescending { it.occurrences }
-    }
-
-    fun categoryFor(entry: ErrorAnalysisEntry): ErrorCauseCategory = when {
-        entry.kind == ErrorKind.SIDE_EFFECT_UNKNOWN -> ErrorCauseCategory.PARTIAL_SIDE_EFFECT
-        entry.stage == ErrorStage.PLANNING || entry.kind == ErrorKind.PLAN_REJECTED -> ErrorCauseCategory.PLANNING_OR_CONSTRAINTS
-        entry.stage == ErrorStage.RESULT_CHECK -> ErrorCauseCategory.RESULT_VERIFICATION
-        entry.stage == ErrorStage.TOOL_EXECUTION -> ErrorCauseCategory.TOOL_OR_PERMISSION
-        else -> ErrorCauseCategory.UNKNOWN
     }
 }
