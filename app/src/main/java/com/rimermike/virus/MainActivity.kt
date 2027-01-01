@@ -23,6 +23,7 @@ import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AndroidToolPack
+import com.rimermike.virus.core.AndroidManagementToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import java.util.concurrent.Executors
 
@@ -41,6 +42,7 @@ class MainActivity : Activity() {
     private val toolRegistry by lazy { AssistantToolRegistry().apply {
         register(AndroidDiagnosticsTool(applicationContext))
         AndroidToolPack.registerInto(this, applicationContext)
+        AndroidManagementToolPack.registerInto(this, applicationContext)
         register(TerminalAssistantTool(filesDir))
     } }
 
