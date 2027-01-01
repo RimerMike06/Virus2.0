@@ -2,6 +2,9 @@ package com.rimermike.virus.core
 
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -18,6 +21,13 @@ class ToolApproval internal constructor(internal val nonce: String, internal val
 
 interface AssistantTool {
     val descriptor: AssistantToolDescriptor
+
+    /**
+     * Adds immutable resource identity to the arguments shown in the approval
+     * dialog. Implementations must fail closed at execute-time if that identity
+     * no longer matches the selected resource.
+     */
+    fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> = arguments
 
     /** Mixed read/write tools may decide from exact arguments whether approval is needed. */
     fun requiresApproval(arguments: Map<String, String>): Boolean =
@@ -77,6 +87,10 @@ class AssistantToolRegistry(private val permissionGate: PermissionGate = Permiss
     fun requiresApproval(id: String, arguments: Map<String, String>): Boolean =
         tools[id]?.requiresApproval(arguments) ?: true
 
+    /** Snapshot tool-specific resource identity before presenting the approval dialog. */
+    fun bindApprovalArguments(id: String, arguments: Map<String, String>): Map<String, String>? =
+        tools[id]?.bindApprovalArguments(arguments)
+
     fun approve(id: String, arguments: Map<String, String>): ToolApproval? =
         tools[id]?.takeIf { it.requiresApproval(arguments) }?.let { permissionGate.approve(id, arguments) }
 
@@ -92,4 +106,28 @@ class AssistantToolRegistry(private val permissionGate: PermissionGate = Permiss
             ToolExecutionResult(false, "Ошибка инструмента: " + (error.message ?: "неизвестная ошибка"))
         }
     }
+}
+
+
+/** Bounded fingerprints used to bind approvals to the exact file bytes. */
+internal object ApprovalResourceFingerprint {
+    const val MAX_RESOURCE_BYTES = 10 * 1024 * 1024
+
+    fun readBounded(input: InputStream, maxBytes: Int = MAX_RESOURCE_BYTES): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            require(output.size() + count <= maxBytes) { "Файл превышает лимит $maxBytes байт." }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    fun sha256(file: File): String =
+        file.inputStream().use { sha256(readBounded(it)) }
 }
