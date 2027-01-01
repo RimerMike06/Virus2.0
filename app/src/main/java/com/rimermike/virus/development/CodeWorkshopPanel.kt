@@ -573,7 +573,13 @@ class CodeWorkshopPanel(
                             AlertDialog.Builder(context)
                                 .setTitle("Сравнение версий • " + relativePath)
                                 .setMessage("Первая: " + first.label + "\nВторая: " + second.label + "\n\n" + diff)
-                                .setPositiveButton("Закрыть", null)
+                                .setPositiveButton("Восстановить вторую") { _, _ ->
+                                    prepareHistoricalVersionRestore(project, relativePath, second)
+                                }
+                                .setNeutralButton("Восстановить первую") { _, _ ->
+                                    prepareHistoricalVersionRestore(project, relativePath, first)
+                                }
+                                .setNegativeButton("Закрыть", null)
                                 .show()
                         }
                     }
@@ -583,6 +589,59 @@ class CodeWorkshopPanel(
             .setNegativeButton("Закрыть", null)
             .show()
     }
+    /** Restores a retained version by creating a new, separately recoverable patch operation. */
+    private fun prepareHistoricalVersionRestore(
+        project: ProjectWorkspace,
+        relativePath: String,
+        version: HistoricalFileVersion
+    ) {
+        val current = runCatching {
+            app.projectWorkspaceProvider.readText(project, relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
+        }.getOrElse {
+            showMessage("Не удалось прочитать текущий файл: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        val preview = runCatching {
+            app.sourcePatchEngine.previewContent(project, relativePath, current.revision, version.content)
+        }.getOrElse {
+            showMessage("Не удалось подготовить восстановление версии: " + (it.message ?: it.javaClass.simpleName))
+            return
+        }
+        if (!preview.changed) {
+            showMessage("Выбранная версия уже совпадает с текущим содержимым файла.")
+            return
+        }
+        val diff = buildProposalPreview(preview.originalContent, preview.proposedContent)
+        AlertDialog.Builder(context)
+            .setTitle("Восстановить выбранную версию?")
+            .setMessage(
+                "Файл: " + relativePath + "\nВерсия: " + version.label +
+                    "\n\n" + diff +
+                    "\n\nТекущее содержимое будет сохранено как новая запись истории. " +
+                    "Существующие версии не удаляются. Перед записью ревизия будет проверена повторно."
+            )
+            .setPositiveButton("Подтвердить восстановление") { _, _ ->
+                val result = runCatching {
+                    val approval = app.sourcePatchEngine.approve(preview, userConfirmed = true)
+                    app.sourcePatchEngine.apply(project, preview, approval)
+                }
+                result.onSuccess { applied ->
+                    val message = if (applied.snapshot != null)
+                        "Выбранная версия восстановлена и проверена. Текущее содержимое сохранено в истории."
+                    else
+                        "Файл записан и проверен, но финализация новой записи истории не удалась. Резервный снимок сохранён."
+                    showMessage(message)
+                    if (openedDocument?.relativePath == relativePath) readDocument(project, relativePath)
+                    showRecoveryCenter()
+                }.onFailure {
+                    showMessage("Восстановление версии остановлено: " + (it.message ?: it.javaClass.simpleName))
+                    showRecoveryCenter()
+                }
+            }
+            .setNegativeButton("Не восстанавливать", null)
+            .show()
+    }
+
     private fun prepareBatchUndo(project: ProjectWorkspace, operationId: String) {
         val preview = runCatching { app.batchPatchEngine.previewUndo(project, operationId) }.getOrElse {
             showMessage("Общая отмена недоступна: " + (it.message ?: it.javaClass.simpleName))
