@@ -120,4 +120,16 @@ class PermissionGateTest {
         )
     }
 
+    @Test fun boundedFingerprintReadAcceptsLimitAndRejectsOversize() {
+        val exact = ApprovalResourceFingerprint.readBounded("1234".byteInputStream(), maxBytes = 4)
+        assertEquals("1234", String(exact, Charsets.UTF_8))
+
+        try {
+            ApprovalResourceFingerprint.readBounded("12345".byteInputStream(), maxBytes = 4)
+            fail("Expected an oversized resource to be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("превышает лимит"))
+        }
+    }
+
 }
