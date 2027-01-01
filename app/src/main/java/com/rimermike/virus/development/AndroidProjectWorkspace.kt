@@ -243,12 +243,12 @@ class AndroidSafProjectWorkspaceProvider(context: Context) : ProjectWorkspacePro
     override fun createDirectory(workspace: ProjectWorkspace, relativePath: String): ProjectEntry {
         val path = ProjectPathPolicy.normalizeRelativePath(relativePath)
         val tree = treeFor(workspace)
-        require(findOrNull(workspace, path, tree) == null) {
+        require(findOrNull(path, tree) == null) {
             "Объект с таким путём уже существует."
         }
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
-        val parent = find(workspace, parentPath, tree, allowRoot = true)
+        val parent = find(parentPath, tree, allowRoot = true)
         require(isDirectory(parent)) { "Родительский путь не является папкой." }
         DocumentsContract.createDocument(
             app.contentResolver,
