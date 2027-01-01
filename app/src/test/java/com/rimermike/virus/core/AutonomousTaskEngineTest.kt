@@ -16,6 +16,7 @@ class AutonomousTaskEngineTest {
                 it.status == AutonomousTaskStatus.RUNNING ||
                 it.status == AutonomousTaskStatus.WAITING_FOR_APPROVAL
         }
+        override fun all(): List<AutonomousTask> = tasks.values.toList()
     }
 
     @Test
