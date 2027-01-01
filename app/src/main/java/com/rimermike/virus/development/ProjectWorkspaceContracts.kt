@@ -125,12 +125,21 @@ interface ProjectWorkspaceProvider {
 
     fun listEntries(workspace: ProjectWorkspace, relativeDirectory: String = ""): List<ProjectEntry>
 
+    /**
+     * Reads a bounded UTF-8 text document. Providers must reject non-text content
+     * and enforce maxBytes before returning the document.
+     */
     fun readText(
         workspace: ProjectWorkspace,
         relativePath: String,
         maxBytes: Int
     ): ProjectTextDocument
 
+    /**
+     * Creates a new file when expectedRevision is null. Otherwise replaces the
+     * existing file only when its current revision exactly matches expectedRevision.
+     * A mismatch must fail without changing the file.
+     */
     fun writeText(
         workspace: ProjectWorkspace,
         relativePath: String,
