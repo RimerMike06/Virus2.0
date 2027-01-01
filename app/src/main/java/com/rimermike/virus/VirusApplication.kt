@@ -31,6 +31,7 @@ import com.rimermike.virus.security.ApiCredentialStore
 import com.rimermike.virus.development.AndroidProjectWorkspaceStore
 import com.rimermike.virus.development.AndroidSafProjectWorkspaceProvider
 import com.rimermike.virus.development.ProjectUnderstanding
+import com.rimermike.virus.development.ProjectAssistantContextProvider
 
 class VirusApplication : Application() {
     lateinit var taskStore: RoomAutonomousTaskStore
@@ -47,7 +48,7 @@ class VirusApplication : Application() {
     val projectWorkspaceProvider by lazy { AndroidSafProjectWorkspaceProvider(applicationContext) }
     val projectUnderstanding by lazy { ProjectUnderstanding(projectWorkspaceProvider) }
     private val taskAssistant by lazy {
-        AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback)
+        AiAssistantEngine(provider, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback, { text -> ProjectAssistantContextProvider(projectWorkspaceStore, projectUnderstanding).contextFor(text) })
     }
     val taskPlanner by lazy { TaskPlanner(provider, learningMemory, learningFeedback, strategyMemory) }
 
