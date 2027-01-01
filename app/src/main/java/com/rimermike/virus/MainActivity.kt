@@ -189,7 +189,7 @@ class MainActivity : Activity() {
                                     planned.successCriteria,
                                     planned.steps
                                 )
-                                strategyMemory.recordPlan(saved.id, prompt, planned.chosenStrategy, planned.strategyRationale, planned.alternativesConsidered)
+                                runCatching { strategyMemory.recordPlan(saved.id, prompt, planned.chosenStrategy, planned.strategyRationale, planned.alternativesConsidered) }
                                 AutonomousTaskWorker.enqueue(this@MainActivity, saved.id)
                                 buildString {
                                     append("Decision Engine: сложная задача распознана автоматически.")
@@ -363,7 +363,7 @@ class MainActivity : Activity() {
                                                 planned.successCriteria,
                                                 planned.steps
                                             )
-                                            strategyMemory.recordPlan(saved.id, task, planned.chosenStrategy, planned.strategyRationale, planned.alternativesConsidered)
+                                            runCatching { strategyMemory.recordPlan(saved.id, task, planned.chosenStrategy, planned.strategyRationale, planned.alternativesConsidered) }
                                             AutonomousTaskWorker.enqueue(this@MainActivity, saved.id)
                                             showMessage("Задача сохранена и поставлена в очередь фонового выполнения. ID: ${saved.id}")
                                         } catch (error: Exception) {
