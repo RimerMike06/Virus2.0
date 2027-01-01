@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_READ_FILE = 4102
         private const val REQUEST_CREATE_FILE = 4103
+        private const val REQUEST_DELETE_FILE = 4104
     }
     private var pendingTextToSave: String? = null
     private val pageColor = Color.rgb(13, 18, 28)
@@ -267,6 +268,16 @@ class MainActivity : Activity() {
             }
         })
         toolsPanel.addView(Button(this).apply {
+            text = "Выбрать файл для удаления"
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(intent, REQUEST_DELETE_FILE)
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
             text = "Выбрать файл и прочитать"
             setOnClickListener {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -332,6 +343,38 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform document picker result for broad API compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_DELETE_FILE) {
+            if (resultCode != RESULT_OK) return
+            val uri = data?.data ?: return
+            val displayName = contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) cursor.getString(index) else null
+                } else null
+            } ?: uri.lastPathSegment ?: "документ без имени"
+            AlertDialog.Builder(this)
+                .setTitle("Подтвердить удаление")
+                .setMessage("Будет отправлен запрос на удаление именно этого документа:\n\n$displayName\n\nДействие необратимо, если источник не поддерживает восстановление. Продолжить?")
+                .setPositiveButton("Удалить этот документ") { _, _ ->
+                    val arguments = mapOf("uri" to uri.toString())
+                    val approval = toolRegistry.approve("android.file_delete", arguments)
+                    if (approval == null) {
+                        showMessage("Не удалось получить подтверждение удаления.")
+                    } else {
+                        aiExecutor.execute {
+                            val result = toolRegistry.execute("android.file_delete", arguments, approval)
+                            runOnUiThread { showMessage(result.message) }
+                        }
+                    }
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+            return
+        }
         if (requestCode == REQUEST_CREATE_FILE) {
             val body = pendingTextToSave
             pendingTextToSave = null
