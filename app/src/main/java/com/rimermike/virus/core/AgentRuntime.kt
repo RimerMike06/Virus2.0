@@ -59,6 +59,15 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         if (listOf("список приложений", "какие приложения установлены", "покажи приложения", "перечень приложений").any(lower::contains)) {
             requested["android.app_list"] = emptyMap()
         }
+        extractTarget(normalized, lower, listOf("информация о приложении ", "сведения о приложении ", "покажи информацию о приложении "))?.let {
+            requested["android.app_info"] = mapOf("app" to it)
+        }
+        extractTarget(normalized, lower, listOf("открой разрешения приложения ", "настройки приложения ", "открой сведения о приложении "))?.let {
+            requested["android.app_details"] = mapOf("app" to it)
+        }
+        extractTarget(normalized, lower, listOf("удали приложение ", "удалить приложение "))?.let {
+            requested["android.app_uninstall"] = mapOf("app" to it)
+        }
 
         val launchTarget = extractTarget(normalized, lower, listOf("открой приложение ", "запусти приложение ", "открой программу ", "запусти программу "))
         if (launchTarget != null) requested["android.app_launch"] = mapOf("app" to launchTarget)
