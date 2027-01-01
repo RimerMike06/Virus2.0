@@ -180,7 +180,7 @@ The initial Stage 1 foundation is now present in the repository:
 - Workspace services and the bounded project-understanding service exposed from `VirusApplication`.
 - A rebuildable scanner that detects common project types and source languages, skips generated/dependency directories, and selects bounded source context.
 
-This is a foundation, not a complete project editor. Stage 2 now includes bounded project-tree inspection, basic project-type/language detection, and selection of a limited set of source documents for context. Persistent symbol/import indexing, direct assistant-context integration, structured patching, and revision-aware change previews remain future work. Android SAF providers do not offer a portable atomic compare-and-swap for file writes; the current provider checks the revision immediately before writing and treats post-open failures as ambiguous.
+This is a foundation, not a complete project editor. Stage 2 includes bounded project-tree inspection, project-type/language detection, selected source context, project-scoped assistant integration, and a bounded heuristic symbol/import index. The initial Source & Patch Engine now supports exact-text replacement previews, expected-occurrence checks, revision-bound application, and guarded restoration from a returned in-memory snapshot. Durable snapshot persistence, richer structured edits, and direct UI/approval-flow integration remain future work. Android SAF providers do not offer a portable atomic compare-and-swap for file writes; the provider checks the revision immediately before writing and treats post-open failures as ambiguous.
 
 ## Staged implementation
 
@@ -202,10 +202,13 @@ This is a foundation, not a complete project editor. Stage 2 now includes bounde
 - The assistant receives declaration/import summaries and a query-based shortlist of likely related files. Matching is lexical, not compiler-grade name resolution, and coverage is limited by the scanner source-context budget.
 - Remaining: full-project incremental/persistent indexing, language-aware semantic resolution, structured patching, snapshots, and revision-aware change previews.
 
-### Stage 3 — Source editing and assistant integration
+### Stage 3 — Source editing and assistant integration (foundation implemented; not build-verified)
 - Feed bounded, relevant project context into the existing assistant/planner through an explicit project-scoped context boundary.
-- Add revision-aware patch application and recoverable snapshots.
-- Expose project operations through the existing tool registry with risk classifications.
+- Add exact-text patch preview with occurrence-count preconditions and a bounded output size.
+- Bind previews to the revision read from the provider; re-read and validate content/revision before applying.
+- Require an explicit approval signal at the engine boundary before any write.
+- Return an original-content snapshot and support restoration only while the file still matches the revision produced by the patch.
+- Remaining: durable snapshot storage, richer structured edits, UI integration with the central approval flow, and exposure through the tool registry with risk classifications.
 
 ### Stage 4 — Toolchain and Terminal 2.0
 
