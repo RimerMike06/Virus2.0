@@ -51,6 +51,24 @@ class ProjectAssistantContextProvider(
                 relatedPaths.forEach { append("• ").append(it).append("\n") }
             }
             append("\n")
+            if (BATCH_EDIT_INTENT.containsMatchIn(text)) {
+                append("Пользователь просит согласованно изменить несколько файлов проекта. Подготовь один пакет, а не отдельные несвязанные советы. ")
+                append("Используй только файлы, перечисленные ниже в контексте; если нужного файла нет или его содержимое неполное, не выдумывай его. ")
+                append("Для каждого изменяемого файла верни точный относительный путь, полное исходное содержимое без изменений и полное новое содержимое. ")
+                append("Не включай файлы, которые не требуется менять. Сохраняй совместимость между всеми файлами пакета. ")
+                append("После краткого пояснения выведи ровно один блок следующего формата, без Markdown-кодовых ограждений:\\n")
+                append(BATCH_PROPOSAL_BEGIN).append("\\n")
+                append("{\\"files\\":[{\\"path\\":\\"relative/path\\",\\"originalContent\\":\\"точный исходный текст\\",\\"proposedContent\\":\\"полный новый текст\\"}]}\\n")
+                append(BATCH_PROPOSAL_END).append("\\n")
+                append("JSON должен быть корректным: экранируй переводы строк и кавычки. Не помещай маркеры внутрь JSON. ")
+                append("Максимум 20 файлов; один файл не более 256 KiB. Не утверждай, что изменения уже применены, сохранены, собраны или проверены.\\n")
+                append("Доступный исходный контекст (фрагменты ограничены защитными лимитами):\\n")
+                report.sourceContext.forEach { document ->
+                    append("\\n--- ").append(document.relativePath).append(" ---\\n")
+                    append(document.content).append("\\n")
+                }
+                if (report.truncated) append("\\nВНИМАНИЕ: анализ проекта неполный. Не предполагай, что перечисленные файлы покрывают все зависимости.\\n")
+            }
             if (refersToActiveFile && activeDocument != null && activeProject?.id == selected.id) {
                 append("Активный файл редактора Code Workshop (включая несохранённый текст): ")
                 append(activeDocument.relativePath).append("\n")
@@ -80,7 +98,10 @@ class ProjectAssistantContextProvider(
         private const val MAX_ACTIVE_FILE_CHARS = 32_000
         private const val MAX_INDEX_CHARS = 12_000
         const val FILE_PROPOSAL_BEGIN = "<<<VIRUS_FILE_PROPOSAL_BEGIN>>>"
+        const val BATCH_PROPOSAL_BEGIN = "<<<VIRUS_BATCH_PROPOSAL_BEGIN>>> "
+        const val BATCH_PROPOSAL_END = "<<<VIRUS_BATCH_PROPOSAL_END>>>"
         const val FILE_PROPOSAL_END = "<<<VIRUS_FILE_PROPOSAL_END>>>"
+        private val BATCH_EDIT_INTENT = Regex("(?iu)(нескольк|всех файлах|по всему проекту|по проекту|согласованно|между файлами|многофайлов|рефакторинг проекта|обнови проект|измени проект)")
         private val EDIT_FILE_INTENT = Regex(
             "(?iu)(исправь|измени|перепиши|дополни|рефактор|почини|добавь в (этот|открытый|текущий) файл|удали из (этого|открытого|текущего) файла)"
         )
