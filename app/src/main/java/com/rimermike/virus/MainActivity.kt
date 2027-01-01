@@ -48,6 +48,7 @@ import com.rimermike.virus.core.AndroidFileManagerToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import com.rimermike.virus.core.VirusAccessibilityService
 import com.rimermike.virus.development.ProjectKind
+import com.rimermike.virus.development.ProjectAssistantContextProvider
 import java.util.UUID
 import android.net.Uri
 import java.util.concurrent.Executors
@@ -85,7 +86,10 @@ class MainActivity : Activity() {
     private val learningMemory by lazy { (application as VirusApplication).learningMemory }
     private val learningFeedback by lazy { (application as VirusApplication).learningFeedback }
     private val strategyMemory by lazy { (application as VirusApplication).strategyMemory }
-    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback) }
+    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext), learningMemory, learningFeedback, { text ->
+        val app = application as VirusApplication
+        ProjectAssistantContextProvider(app.projectWorkspaceStore, app.projectUnderstanding).contextFor(text)
+    }) }
     private val taskPlanner by lazy { TaskPlanner(providerClient, learningMemory, learningFeedback, strategyMemory) }
     private val skillStore by lazy { SkillStore(applicationContext) }
     private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
