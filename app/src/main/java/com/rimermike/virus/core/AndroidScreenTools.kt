@@ -125,7 +125,8 @@ class AndroidScreenVisionTool(private val provider: AiProviderClient) : Assistan
         )
     }
 }
-\nobject AndroidScreenToolPack {
+
+object AndroidScreenToolPack {
     fun registerInto(registry: AssistantToolRegistry, context: Context, provider: AiProviderClient) {
         registry.register(AndroidScreenTreeTool())
         registry.register(AndroidScreenScreenshotTool())
