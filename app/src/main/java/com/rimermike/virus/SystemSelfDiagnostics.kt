@@ -17,7 +17,7 @@ data class SelfDiagnosticArchive(
     val failed: Int,
     val skipped: Int,
     val manual: Int
-
+)
 
 /**
  * Runs only explicitly enumerated read-only probes. It never invokes app launch,
