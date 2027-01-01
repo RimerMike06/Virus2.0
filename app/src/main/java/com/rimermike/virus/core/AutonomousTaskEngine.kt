@@ -41,6 +41,7 @@ interface AutonomousTaskStore {
     fun save(task: AutonomousTask)
     fun get(taskId: String): AutonomousTask?
     fun pending(): List<AutonomousTask>
+    fun all(): List<AutonomousTask>
 }
 
 data class AutonomousExecutionPolicy(
