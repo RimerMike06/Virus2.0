@@ -94,6 +94,10 @@ class RoomAutonomousTaskStore(
         dao.findPending().map { decode(JSONObject(it.payload)) }
     }
 
+    override fun all(): List<AutonomousTask> = io {
+        dao.findAll().map { decode(JSONObject(it.payload)) }
+    }
+
     fun importLegacy(legacy: SharedPreferencesAutonomousTaskStore): Int = io {
         if (dao.count() != 0) return@io 0
         val tasks = legacy.allTasks()
