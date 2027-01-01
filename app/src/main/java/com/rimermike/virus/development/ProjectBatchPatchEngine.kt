@@ -188,7 +188,7 @@ class ProjectBatchPatchEngine(
                 require(verified.content == item.change.proposedContent) {
                     "Записанное содержимое файла " + item.change.relativePath + " не совпало с предложенным."
                 }
-                snapshotStore.markApplied(workspace.id, item.snapshotId, verified.revision)
+                snapshotStore.markApplied(workspace.id, item.snapshotId, verified.revision, item.change.proposedContent)
             } catch (error: Exception) {
                 // A provider can fail after opening its output stream. Inspect the file
                 // before deciding whether compensation is safe or even necessary.
@@ -197,7 +197,7 @@ class ProjectBatchPatchEngine(
                 }.getOrNull()
                 if (observed?.content == item.change.proposedContent) {
                     if (applied.none { it.snapshotId == item.snapshotId }) applied += item
-                    runCatching { snapshotStore.markApplied(workspace.id, item.snapshotId, observed.revision) }
+                    runCatching { snapshotStore.markApplied(workspace.id, item.snapshotId, observed.revision, item.change.proposedContent) }
                 } else if (observed?.content == item.change.originalContent) {
                     // This file remained untouched.
                 } else {
