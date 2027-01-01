@@ -119,7 +119,7 @@ class CodeWorkshopPanel(
         body.addView(editorTitle)
         body.addView(editor, LayoutParams(LayoutParams.MATCH_PARENT, dp(210)))
         body.addView(actionButton("Сохранить изменения") { saveDocument() })
-        body.addView(actionButton("Резервные копии и восстановление") { showRecoveryCenter() })
+        body.addView(actionButton("История изменений и восстановление") { showRecoveryCenter() })
         body.addView(text(
             "Файлы открываются как текст. Сохранение проверяет ревизию, чтобы не перезаписать незамеченные внешние изменения.",
             11, secondary
@@ -410,11 +410,23 @@ class CodeWorkshopPanel(
         if (ids.isEmpty()) {
             content.addView(text("Сохранённых резервных копий нет.", 13, primary))
         }
-        ids.forEach { id ->
+        val orderedIds = ids.sortedByDescending { id ->
+            runCatching { app.projectPatchSnapshotStore.get(project.id, id)?.createdAtMillis ?: 0L }.getOrDefault(0L)
+        }
+        val shownOperations = linkedSetOf<String>()
+        orderedIds.forEach { id ->
             val snapshot = runCatching { app.projectPatchSnapshotStore.get(project.id, id) }.getOrNull()
             if (snapshot == null) {
                 content.addView(text("Снимок " + id + ": не удалось расшифровать или прочитать.", 12, secondary))
                 return@forEach
+            }
+            if (shownOperations.add(snapshot.operationId)) {
+                val date = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(snapshot.createdAtMillis))
+                content.addView(text(
+                    "Операция • " + date + " • " + if (snapshot.operationKind == "BATCH") "пакетное изменение" else if (snapshot.operationKind == "SINGLE") "изменение файла" else "старая резервная копия",
+                    12, primary, true
+                ))
             }
             val current = runCatching {
                 app.projectWorkspaceProvider.readText(project, snapshot.relativePath, ProjectBatchFileChange.MAX_FILE_BYTES)
