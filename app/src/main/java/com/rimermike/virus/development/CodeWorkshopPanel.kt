@@ -471,6 +471,17 @@ class CodeWorkshopPanel(
                             .show()
                     })
                 }
+                current != null && current.content == snapshot.originalContent && snapshot.operationKind == "BATCH" -> {
+                    item.addView(text("Исходное содержимое уже на месте. Снимок сохранён как часть общей пакетной операции.", 11, secondary))
+                    item.addView(actionButton("Просмотреть сохранённую исходную версию") {
+                        AlertDialog.Builder(context)
+                            .setTitle("Исходная версия • " + snapshot.relativePath)
+                            .setMessage(snapshot.originalContent.take(12_000) +
+                                if (snapshot.originalContent.length > 12_000) "\n… показана только часть текста." else "")
+                            .setPositiveButton("Закрыть", null)
+                            .show()
+                    })
+                }
                 current != null && current.content == snapshot.originalContent -> {
                     item.addView(actionButton("Удалить уже не нужный снимок") {
                         val removed = runCatching { app.projectPatchSnapshotStore.remove(project.id, id) }.getOrDefault(false)
