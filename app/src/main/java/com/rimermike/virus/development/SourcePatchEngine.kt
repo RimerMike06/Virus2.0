@@ -46,7 +46,8 @@ data class ProjectPatchSnapshot(
     val originalRevision: String,
     val operationId: String = UUID.randomUUID().toString(),
     val operationKind: String = "SINGLE",
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val restoredAtMillis: Long? = null
 )
 
 data class ProjectPatchApproval internal constructor(internal val nonce: String)
@@ -239,8 +240,11 @@ class SourcePatchEngine(
         require(restored.content == preview.originalContent) {
             "Поставщик не подтвердил восстановленное содержимое. Резервный снимок сохранён."
         }
-        val removed = runCatching { snapshotStore.remove(workspace.id, preview.snapshotId) }.getOrDefault(false)
-        return ProjectPatchRestoreResult(restored, removed)
+        val retained = runCatching {
+            snapshotStore.markRestored(workspace.id, preview.snapshotId, restored.revision)
+            true
+        }.getOrDefault(false)
+        return ProjectPatchRestoreResult(restored, !retained)
     }
 
     private fun issueGrant(operation: String, digest: String): ProjectPatchApproval {
