@@ -29,4 +29,11 @@ class TerminalCommandRunnerTest {
         assertTrue(runner.run("echo test > file").contains("отключены"))
         assertTrue(runner.run("echo $(id)").contains("отключены"))
     }
+
+    @Test fun extendedInspectionCommandsRejectPathsOutsideWorkspace() {
+        assertTrue(runner.run("stat ../outside.txt").contains("за пределы"))
+        assertTrue(runner.run("find ../").contains("за пределы"))
+        assertTrue(runner.run("grep secret ../outside.txt").contains("только внутри"))
+    }
+
 }
