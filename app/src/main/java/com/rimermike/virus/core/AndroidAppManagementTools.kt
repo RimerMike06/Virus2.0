@@ -10,7 +10,7 @@ class AndroidAppInfoTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
     override val descriptor = AssistantToolDescriptor(
         "android.app_info",
-        "Show public package metadata and requested runtime permissions for an installed launcher app.",
+        "Show public package metadata and requested permissions for an installed launcher app.",
         ActionRisk.SAFE
     )
 
@@ -28,12 +28,9 @@ class AndroidAppInfoTool(context: Context) : AssistantTool {
             val info = pm.getPackageInfo(packageName, PackageManagerFlags.GET_PERMISSIONS)
             val label = match.loadLabel(pm).toString()
             val permissions = info.requestedPermissions.orEmpty()
-            val flags = info.requestedPermissionsFlags.orEmpty()
-            val permissionLines = permissions.take(30).mapIndexed { index, permission ->
-                val granted = index < flags.size &&
-                    (flags[index] and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
-                "• $permission — " + if (granted) "предоставлено" else "не предоставлено/не runtime"
-            }
+            // Report manifest declarations only; requestedPermissionsFlags is not a reliable
+            // cross-version source for runtime grant state.
+            val permissionLines = permissions.take(30).map { permission -> "• $permission" }
             val version = info.versionName ?: "не указана"
             val installTime = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(info.firstInstallTime))
             val updateTime = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(info.lastUpdateTime))
