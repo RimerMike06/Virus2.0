@@ -32,19 +32,11 @@ class StrategyMemoryMatcherTest {
     }
 
     @Test
-    fun unknownAndProposedOutcomesAreNotRenderedAsReusableSuccess() {
-        val unknown = StrategyMemoryEntry(
-            taskId = "task-3",
-            goal = "Fix network upload",
-            strategy = "Retry upload",
-            rationale = "Unknown result",
-            alternatives = emptyList(),
-            outcome = StrategyOutcome.UNKNOWN,
-            createdAtMillis = 1L
-        )
-        val proposed = unknown.copy(taskId = "task-4", outcome = StrategyOutcome.PROPOSED)
-        assertEquals(0, StrategyMemoryMatcher.score("network upload", unknown.copy(goal = "")))
-        assertEquals(StrategyOutcome.UNKNOWN, unknown.outcome)
-        assertEquals(StrategyOutcome.PROPOSED, proposed.outcome)
+    fun onlyObservedExecutionOutcomesAreReusable() {
+        assertTrue(StrategyOutcome.EXECUTION_COMPLETED.isReusableObservation)
+        assertTrue(StrategyOutcome.FAILED.isReusableObservation)
+        assertEquals(false, StrategyOutcome.UNKNOWN.isReusableObservation)
+        assertEquals(false, StrategyOutcome.PROPOSED.isReusableObservation)
+        assertEquals(false, StrategyOutcome.CANCELLED.isReusableObservation)
     }
 }
