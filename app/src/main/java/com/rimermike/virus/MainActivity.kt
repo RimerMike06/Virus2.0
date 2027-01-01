@@ -53,6 +53,7 @@ import com.rimermike.virus.development.ProjectTextDocument
 import com.rimermike.virus.development.ProjectAssistantContextProvider
 import com.rimermike.virus.development.CodeWorkshopPanel
 import com.rimermike.virus.development.ProjectBatchFileProposal
+import com.rimermike.virus.development.ProjectBatchProposal
 import java.util.UUID
 import android.net.Uri
 import java.util.concurrent.Executors
@@ -196,7 +197,7 @@ class MainActivity : Activity() {
                     aiExecutor.execute {
                         var pendingApproval: PendingToolApproval? = null
                         var pendingCodeProposal: Triple<String, String, String>? = null
-                        var pendingBatchCodeProposal: List<ProjectBatchFileProposal>? = null
+                        var pendingBatchCodeProposal: ProjectBatchProposal? = null
                         val requestedDocumentSnapshot = activeCodeWorkshopDocument
                         val result = try {
                             val route = com.rimermike.virus.ai.DecisionEngine.classify(prompt)
@@ -1754,7 +1755,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun extractBatchCodeProposal(answer: String): List<ProjectBatchFileProposal>? {
+    private fun extractBatchCodeProposal(answer: String): ProjectBatchProposal? {
         val begin = ProjectAssistantContextProvider.BATCH_PROPOSAL_BEGIN
         val end = ProjectAssistantContextProvider.BATCH_PROPOSAL_END
         val start = answer.indexOf(begin)
@@ -1765,7 +1766,10 @@ class MainActivity : Activity() {
         val payload = answer.substring(contentStart, finish).trim()
         if (payload.isBlank() || payload.length > 8 * 1024 * 1024) return null
         return runCatching {
-            val files = JSONObject(payload).getJSONArray("files")
+            val root = JSONObject(payload)
+            val workspaceId = root.getString("workspaceId")
+            require(workspaceId.isNotBlank() && workspaceId.length <= 256) { "Некорректный ID проекта." }
+            val files = root.getJSONArray("files")
             require(files.length() in 1..20) { "Недопустимое количество файлов в предложении." }
             val proposals = (0 until files.length()).map { index ->
                 val item = files.getJSONObject(index)
@@ -1780,7 +1784,7 @@ class MainActivity : Activity() {
             require(proposals.map { it.relativePath }.distinct().size == proposals.size) {
                 "В пакетном предложении повторяются пути файлов."
             }
-            proposals
+            ProjectBatchProposal(workspaceId, proposals)
         }.getOrNull()
     }
     private fun extractCodeProposal(
