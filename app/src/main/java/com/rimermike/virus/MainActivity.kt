@@ -841,7 +841,9 @@ class MainActivity : Activity() {
             addView(content)
         }
         setContentView(scroll)
-        showPendingVoiceApprovalIfAny()
+        val notificationTaskId = intent?.getStringExtra(AutonomousTaskWorker.KEY_TASK_ID)
+        if (!notificationTaskId.isNullOrBlank()) showAutonomousTaskDetails(notificationTaskId)
+        else showPendingVoiceApprovalIfAny()
         refreshProviderStatus()
     }
 
@@ -1235,7 +1237,9 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         if (intent != null) setIntent(intent)
-        showPendingVoiceApprovalIfAny()
+        val notificationTaskId = intent?.getStringExtra(AutonomousTaskWorker.KEY_TASK_ID)
+        if (!notificationTaskId.isNullOrBlank()) showAutonomousTaskDetails(notificationTaskId)
+        else showPendingVoiceApprovalIfAny()
     }
 
     private fun showAutonomousTaskDetails(taskId: String) {
@@ -1269,6 +1273,7 @@ class MainActivity : Activity() {
                 .setNeutralButton("Отклонить и остановить") { _, _ ->
                     aiExecutor.execute {
                         app.taskEngine.resolveApproval(task.id, approved = false)
+                        AutonomousTaskWorker.cancelApprovalNotification(this@MainActivity, task.id)
                         runOnUiThread { showMessage("Задача остановлена.") }
                     }
                 }
@@ -1319,7 +1324,9 @@ class MainActivity : Activity() {
                             task.id,
                             approved = true,
                             executionResult = com.rimermike.virus.core.StepExecutionResult(result.success, result.message)
-                        )
+                        ).also {
+                            AutonomousTaskWorker.cancelApprovalNotification(this@MainActivity, task.id)
+                        }
                     } catch (error: Exception) {
                         runOnUiThread {
                             showMessage(
@@ -1349,6 +1356,7 @@ class MainActivity : Activity() {
             .setNeutralButton("Отклонить") { _, _ ->
                 aiExecutor.execute {
                     app.taskEngine.resolveApproval(task.id, approved = false)
+                    AutonomousTaskWorker.cancelApprovalNotification(this@MainActivity, task.id)
                     runOnUiThread { showMessage("Операция отклонена. Задача остановлена.") }
                 }
             }
