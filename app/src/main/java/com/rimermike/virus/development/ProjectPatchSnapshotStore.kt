@@ -12,6 +12,8 @@ interface ProjectPatchSnapshotStore {
     fun save(workspaceId: String, snapshot: ProjectPatchSnapshot): String
     /** Records the provider revision after a successful write. */
     fun markApplied(workspaceId: String, snapshotId: String, appliedRevision: String): ProjectPatchSnapshot
+    /** Marks a snapshot as restored while retaining its immutable history record. */
+    fun markRestored(workspaceId: String, snapshotId: String, restoredRevision: String): ProjectPatchSnapshot
     fun get(workspaceId: String, snapshotId: String): ProjectPatchSnapshot?
     fun listIds(workspaceId: String): List<String>
     fun remove(workspaceId: String, snapshotId: String): Boolean
@@ -56,6 +58,21 @@ class AndroidProjectPatchSnapshotStore(
     }
 
     @Synchronized
+    override fun markRestored(
+        workspaceId: String,
+        snapshotId: String,
+        restoredRevision: String
+    ): ProjectPatchSnapshot {
+        require(restoredRevision.isNotBlank()) { "Restored revision must not be blank." }
+        val existing = requireNotNull(get(workspaceId, snapshotId)) { "Snapshot not found." }
+        require(existing.appliedRevision != null && existing.restoredAtMillis == null) {
+            "Snapshot is not in an applied state or has already been restored."
+        }
+        val restored = existing.copy(restoredAtMillis = System.currentTimeMillis())
+        writePayload(validateId(snapshotId), workspaceId, restored)
+        return restored
+    }
+    @Synchronized
     override fun get(workspaceId: String, snapshotId: String): ProjectPatchSnapshot? {
         require(workspaceId.isNotBlank()) { "Workspace ID must not be blank." }
         val file = fileFor(validateId(snapshotId))
@@ -71,7 +88,8 @@ class AndroidProjectPatchSnapshotStore(
             originalRevision = json.getString("originalRevision"),
             operationId = json.optString("operationId").takeIf { it.isNotBlank() } ?: snapshotLegacyId(snapshotId),
             operationKind = json.optString("operationKind").takeIf { it.isNotBlank() } ?: "LEGACY",
-            createdAtMillis = json.optLong("createdAtMillis", file.lastModified())
+            createdAtMillis = json.optLong("createdAtMillis", file.lastModified()),
+            restoredAtMillis = json.optLong("restoredAtMillis").takeIf { it > 0L }
         )
         require(snapshot.originalContent.toByteArray(Charsets.UTF_8).size <= MAX_SNAPSHOT_BYTES) {
             "Snapshot content exceeds the supported size."
@@ -110,6 +128,7 @@ class AndroidProjectPatchSnapshotStore(
             .put("operationId", snapshot.operationId)
             .put("operationKind", snapshot.operationKind)
             .put("createdAtMillis", snapshot.createdAtMillis)
+            .put("restoredAtMillis", snapshot.restoredAtMillis ?: 0L)
             .toString()
         val encrypted = encryption.encryptLocalData(payload)
         val target = fileFor(id)
