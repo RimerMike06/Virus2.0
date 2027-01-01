@@ -219,4 +219,27 @@ class AndroidToolRoutingTest {
         assertEquals("silent", received?.get("mode"))
     }
 
+    @Test fun explicitFileListingRoutesToWorkspaceTool() {
+        val listing = FakeTool(AssistantToolDescriptor("android.file_list", "file list", ActionRisk.SAFE))
+        val registry = AssistantToolRegistry().apply { register(listing) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Покажи содержимое рабочей папки.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals(1, listing.calls)
+    }
+
+    @Test fun explicitFileSearchPreservesSearchQuery() {
+        var received: Map<String, String>? = null
+        val search = object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor("android.file_search", "file search", ActionRisk.SAFE)
+            override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
+                received = arguments
+                return ToolExecutionResult(true, "searched")
+            }
+        }
+        val registry = AssistantToolRegistry().apply { register(search) }
+        val result = AgentRuntime(registry).handleExplicitRequest("Найди файл report.pdf.")
+        assertEquals(AgentStage.TOOL_EXECUTED, result.stage)
+        assertEquals("report.pdf", received?.get("query"))
+    }
+
 }
