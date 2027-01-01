@@ -92,7 +92,7 @@ class AndroidProjectPatchSnapshotStore(
             relativePath = ProjectPathPolicy.normalizeRelativePath(json.getString("relativePath")),
             originalContent = json.getString("originalContent"),
             appliedRevision = json.optString("appliedRevision").takeIf { it.isNotBlank() },
-            appliedContent = json.optString("appliedContent").takeIf { it.isNotEmpty() },
+            appliedContent = if (json.has("appliedContent")) json.getString("appliedContent") else null,
             originalRevision = json.getString("originalRevision"),
             operationId = json.optString("operationId").takeIf { it.isNotBlank() } ?: snapshotLegacyId(snapshotId),
             operationKind = json.optString("operationKind").takeIf { it.isNotBlank() } ?: "LEGACY",
@@ -134,7 +134,7 @@ class AndroidProjectPatchSnapshotStore(
             .put("workspaceId", workspaceId)
             .put("relativePath", snapshot.relativePath)
             .put("originalContent", snapshot.originalContent)
-            .put("appliedContent", snapshot.appliedContent ?: "")
+            .put("appliedContent", snapshot.appliedContent)
             .put("appliedRevision", snapshot.appliedRevision ?: "")
             .put("originalRevision", snapshot.originalRevision)
             .put("operationId", snapshot.operationId)
