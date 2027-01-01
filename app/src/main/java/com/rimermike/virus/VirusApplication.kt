@@ -113,6 +113,9 @@ class VirusApplication : Application() {
             val plan = TaskPlanner(provider).createPlan(text)
             val details = buildString {
                 append("План: ").append(plan.title)
+                if (plan.chosenStrategy.isNotBlank()) append(". Выбранная стратегия: ").append(plan.chosenStrategy)
+                if (plan.strategyRationale.isNotBlank()) append(". Причина выбора: ").append(plan.strategyRationale)
+                if (plan.alternativesConsidered.isNotEmpty()) append(". Рассмотренные альтернативы: ").append(plan.alternativesConsidered.joinToString("; "))
                 append(". Шагов: ").append(plan.steps.size)
                 plan.steps.forEachIndexed { index, step ->
                     append(". Шаг ").append(index + 1).append(": ").append(step)
