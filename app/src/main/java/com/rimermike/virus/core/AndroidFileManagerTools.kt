@@ -16,13 +16,13 @@ private class AndroidSafWorkspace(context: Context) {
         prefs.edit().putString("tree_uri", uri.toString()).apply()
     }
     fun rootDocument(tree: Uri): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-    fun children(parent: Uri): List<Uri> {
-        val tree = root() ?: throw IllegalStateException("Сначала выбери папку для файлового менеджера.")
-        val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent))
+    fun children(parent: Uri, tree: Uri? = root()): List<Uri> {
+        val activeTree = tree ?: throw IllegalStateException("Сначала выбери папку для файлового менеджера.")
+        val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(activeTree, DocumentsContract.getDocumentId(parent))
         val result = mutableListOf<Uri>()
         app.contentResolver.query(childUri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { cursor ->
             val column = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            while (cursor.moveToNext()) if (column >= 0) result += DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(column))
+            while (cursor.moveToNext()) if (column >= 0) result += DocumentsContract.buildDocumentUriUsingTree(activeTree, cursor.getString(column))
         } ?: throw IllegalStateException("Источник не вернул список документов.")
         return result
     }
@@ -44,35 +44,35 @@ private class AndroidSafWorkspace(context: Context) {
         }
         return app.contentResolver.getType(uri) ?: ""
     }
-    fun find(path: String): Uri {
-        val tree = root() ?: throw IllegalStateException("Сначала выбери папку для файлового менеджера.")
-        var current = rootDocument(tree)
+    fun find(path: String, tree: Uri? = root()): Uri {
+        val activeTree = tree ?: throw IllegalStateException("Сначала выбери папку для файлового менеджера.")
+        var current = rootDocument(activeTree)
         for (segment in path.trim().trim('/').split('/').filter { it.isNotBlank() }) {
-            current = children(current).firstOrNull { name(it).equals(segment, true) }
+            current = children(current, activeTree).firstOrNull { name(it).equals(segment, true) }
                 ?: throw IllegalArgumentException("Не найден путь: " + path)
         }
         return current
     }
     fun rootName(): String = root()?.let { name(rootDocument(it)) } ?: "папка не выбрана"
 
-    private fun approvalTargetUris(arguments: Map<String, String>, operation: String): List<Uri> =
+    private fun approvalTargetUris(arguments: Map<String, String>, operation: String, tree: Uri): List<Uri> =
         when (operation) {
-            "folder_create" -> listOf(find(arguments["parent"].orEmpty()))
-            "file_rename" -> listOf(find(arguments["path"].orEmpty()))
+            "folder_create" -> listOf(find(arguments["parent"].orEmpty(), tree))
+            "file_rename" -> listOf(find(arguments["path"].orEmpty(), tree))
             "file_copy", "file_move" -> listOf(
-                find(arguments["source"].orEmpty()),
-                find(arguments["destination"].orEmpty())
+                find(arguments["source"].orEmpty(), tree),
+                find(arguments["destination"].orEmpty(), tree)
             )
             "file_batch_delete" -> arguments["paths"].orEmpty()
                 .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
                 .sortedByDescending { it.count { ch -> ch == '/' } }
-                .map { find(it) }
+                .map { find(it, tree) }
             else -> throw IllegalArgumentException("Неизвестная операция файлового менеджера.")
         }
 
     fun bindApprovalArguments(arguments: Map<String, String>, operation: String): Map<String, String> {
         val tree = root() ?: error("Сначала выбери рабочую папку файлового менеджера.")
-        val targets = approvalTargetUris(arguments, operation)
+        val targets = approvalTargetUris(arguments, operation, tree)
         val label = when (operation) {
             "folder_create" -> "${name(targets.single())} / ${arguments["name"].orEmpty()} (новая папка)"
             "file_rename" -> "${name(targets.single())} → ${arguments["name"].orEmpty()}"
@@ -89,36 +89,38 @@ private class AndroidSafWorkspace(context: Context) {
         )
     }
 
-    fun verifyApprovalArguments(arguments: Map<String, String>, operation: String) {
+    fun verifyApprovalArguments(arguments: Map<String, String>, operation: String): Uri {
         val expectedTree = arguments["__virus_workspace_tree"]
             ?: error("Рабочая папка не была зафиксирована при подтверждении.")
         require(root()?.toString() == expectedTree) {
             "Рабочая папка изменилась после подтверждения. Ничего не выполнено; повтори запрос."
         }
+        val pinnedTree = Uri.parse(expectedTree)
         val expectedTargets = arguments["__virus_target_uris"]?.split('\n').orEmpty()
-        val currentTargets = approvalTargetUris(arguments, operation).map { it.toString() }
+        val currentTargets = approvalTargetUris(arguments, operation, pinnedTree).map { it.toString() }
         require(expectedTargets.isNotEmpty() && currentTargets == expectedTargets) {
             "Файловый объект или папка назначения изменились после подтверждения. Ничего не выполнено; повтори запрос."
         }
+        return pinnedTree
     }
-    fun createFolder(parentPath: String, folderName: String): Uri {
+    fun createFolder(parentPath: String, folderName: String, tree: Uri? = root()): Uri {
         require(validName(folderName)) { "Недопустимое имя папки." }
-        val parent = find(parentPath)
+        val parent = find(parentPath, tree)
         require(isDirectory(parent)) { "Указанный путь не является папкой." }
-        require(children(parent).none { name(it).equals(folderName, true) }) { "Объект с таким именем уже существует." }
+        require(children(parent, tree).none { name(it).equals(folderName, true) }) { "Объект с таким именем уже существует." }
         return DocumentsContract.createDocument(app.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, folderName)
             ?: throw IllegalStateException("Источник не создал папку.")
     }
-    fun rename(path: String, newName: String): Uri {
+    fun rename(path: String, newName: String, tree: Uri? = root()): Uri {
         require(validName(newName)) { "Недопустимое имя." }
-        val target = find(path)
-        require(children(parentOf(target)).none { it != target && name(it).equals(newName, true) }) { "Объект с таким именем уже существует." }
+        val target = find(path, tree)
+        require(children(parentOf(target, tree), tree).none { it != target && name(it).equals(newName, true) }) { "Объект с таким именем уже существует." }
         return DocumentsContract.renameDocument(app.contentResolver, target, newName)
             ?: throw IllegalStateException("Источник не поддерживает переименование или операция не выполнена.")
     }
-    fun copy(sourcePath: String, destinationFolderPath: String, newName: String?): Uri {
-        val source = find(sourcePath)
-        val destination = find(destinationFolderPath)
+    fun copy(sourcePath: String, destinationFolderPath: String, newName: String?, tree: Uri? = root()): Uri {
+        val source = find(sourcePath, tree)
+        val destination = find(destinationFolderPath, tree)
         val sourcePathNormalized = sourcePath.trim().trim('/')
         val destinationPathNormalized = destinationFolderPath.trim().trim('/')
         require(sourcePathNormalized.isNotEmpty()) { "Корневую папку нельзя копировать." }
@@ -136,9 +138,9 @@ private class AndroidSafWorkspace(context: Context) {
         }
         return copied
     }
-    fun move(sourcePath: String, destinationFolderPath: String): Uri {
-        val source = find(sourcePath)
-        val destination = find(destinationFolderPath)
+    fun move(sourcePath: String, destinationFolderPath: String, tree: Uri? = root()): Uri {
+        val source = find(sourcePath, tree)
+        val destination = find(destinationFolderPath, tree)
         require(isDirectory(destination)) { "Папка назначения не найдена." }
         val sourcePathNormalized = sourcePath.trim().trim('/')
         val destinationPathNormalized = destinationFolderPath.trim().trim('/')
@@ -147,7 +149,7 @@ private class AndroidSafWorkspace(context: Context) {
             !destinationPathNormalized.startsWith(sourcePathNormalized + "/", true)) {
             "Нельзя переместить папку внутрь самой себя."
         }
-        return DocumentsContract.moveDocument(app.contentResolver, source, parentOf(source), destination)
+        return DocumentsContract.moveDocument(app.contentResolver, source, parentOf(source, tree), destination)
             ?: throw IllegalStateException("Источник не поддерживает перемещение.")
     }
     fun search(query: String): List<String> {
@@ -157,7 +159,7 @@ private class AndroidSafWorkspace(context: Context) {
         var visited = 0
         fun walk(folder: Uri, prefix: String, depth: Int) {
             if (depth > 8 || visited >= 500 || results.size >= 100) return
-            for (child in children(folder)) {
+            for (child in children(folder, activeTree)) {
                 visited++
                 val childName = name(child)
                 val path = if (prefix.isEmpty()) childName else prefix + "/" + childName
@@ -175,12 +177,12 @@ private class AndroidSafWorkspace(context: Context) {
         return children(folder).map { (if (isDirectory(it)) "[ПАПКА] " else "[ФАЙЛ] ") + name(it) }
             .sortedBy { it.lowercase(Locale.ROOT) }
     }
-    fun deleteMany(paths: List<String>): Int {
+    fun deleteMany(paths: List<String>, tree: Uri? = root()): Int {
         require(paths.isNotEmpty() && paths.size <= 50) { "Можно удалить от 1 до 50 объектов за операцию." }
         require(paths.map { it.trim().lowercase(Locale.ROOT) }.distinct().size == paths.size) {
             "Список содержит повторяющиеся пути."
         }
-        val targets = paths.sortedByDescending { it.count { ch -> ch == '/' } }.map { find(it) }
+        val targets = paths.sortedByDescending { it.count { ch -> ch == '/' } }.map { find(it, tree) }
         require(targets.distinct().size == targets.size) { "Список содержит повторяющиеся объекты." }
         var deleted = 0
         for (uri in targets) {
@@ -190,8 +192,8 @@ private class AndroidSafWorkspace(context: Context) {
         }
         return deleted
     }
-    private fun parentOf(uri: Uri): Uri {
-        val tree = root() ?: throw IllegalStateException("Папка не выбрана.")
+    private fun parentOf(uri: Uri, tree: Uri? = root()): Uri {
+        val activeTree = tree ?: throw IllegalStateException("Папка не выбрана.")
         val targetId = DocumentsContract.getDocumentId(uri)
         fun locate(folder: Uri, depth: Int): Uri? {
             if (depth > 8) return null
@@ -201,7 +203,7 @@ private class AndroidSafWorkspace(context: Context) {
             }
             return null
         }
-        return locate(rootDocument(tree), 0)
+        return locate(rootDocument(activeTree), 0)
             ?: throw IllegalArgumentException("Не удалось определить родительскую папку выбранного объекта.")
     }
     private fun isDirectory(uri: Uri): Boolean = mime(uri) == DocumentsContract.Document.MIME_TYPE_DIR
@@ -231,8 +233,8 @@ class AndroidFolderCreateTool(context: Context) : AssistantTool {
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Создание папки требует подтверждения.")
         return try {
-            workspace.verifyApprovalArguments(arguments, "folder_create")
-            val uri = workspace.createFolder(arguments["parent"].orEmpty(), arguments["name"].orEmpty())
+            val pinnedTree = workspace.verifyApprovalArguments(arguments, "folder_create")
+            val uri = workspace.createFolder(arguments["parent"].orEmpty(), arguments["name"].orEmpty(), pinnedTree)
             ToolExecutionResult(true, "Папка создана: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Не удалось создать папку: " + (e.message ?: e.javaClass.simpleName))
@@ -249,8 +251,8 @@ class AndroidFileRenameTool(context: Context) : AssistantTool {
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Переименование требует подтверждения.")
         return try {
-            workspace.verifyApprovalArguments(arguments, "file_rename")
-            val uri = workspace.rename(arguments["path"].orEmpty(), arguments["name"].orEmpty())
+            val pinnedTree = workspace.verifyApprovalArguments(arguments, "file_rename")
+            val uri = workspace.rename(arguments["path"].orEmpty(), arguments["name"].orEmpty(), pinnedTree)
             ToolExecutionResult(true, "Объект переименован: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Не удалось переименовать объект: " + (e.message ?: e.javaClass.simpleName))
@@ -267,8 +269,8 @@ class AndroidFileCopyTool(context: Context) : AssistantTool {
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Копирование требует подтверждения.")
         return try {
-            workspace.verifyApprovalArguments(arguments, "file_copy")
-            val uri = workspace.copy(arguments["source"].orEmpty(), arguments["destination"].orEmpty(), arguments["name"])
+            val pinnedTree = workspace.verifyApprovalArguments(arguments, "file_copy")
+            val uri = workspace.copy(arguments["source"].orEmpty(), arguments["destination"].orEmpty(), arguments["name"], pinnedTree)
             ToolExecutionResult(true, "Копия создана: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Не удалось скопировать объект: " + (e.message ?: e.javaClass.simpleName))
@@ -285,8 +287,8 @@ class AndroidFileMoveTool(context: Context) : AssistantTool {
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Перемещение требует подтверждения.")
         return try {
-            workspace.verifyApprovalArguments(arguments, "file_move")
-            val uri = workspace.move(arguments["source"].orEmpty(), arguments["destination"].orEmpty())
+            val pinnedTree = workspace.verifyApprovalArguments(arguments, "file_move")
+            val uri = workspace.move(arguments["source"].orEmpty(), arguments["destination"].orEmpty(), pinnedTree)
             ToolExecutionResult(true, "Объект перемещён: " + workspace.name(uri) + ".")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Не удалось переместить объект: " + (e.message ?: e.javaClass.simpleName))
@@ -315,8 +317,8 @@ class AndroidFileBatchDeleteTool(context: Context) : AssistantTool {
         if (!context.explicitlyConfirmed) return ToolExecutionResult(false, "Пакетное удаление требует подтверждения.")
         return try {
             val paths = arguments["paths"].orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-            workspace.verifyApprovalArguments(arguments, "file_batch_delete")
-            val count = workspace.deleteMany(paths)
+            val pinnedTree = workspace.verifyApprovalArguments(arguments, "file_batch_delete")
+            val count = workspace.deleteMany(paths, pinnedTree)
             ToolExecutionResult(true, "Удалено объектов: " + count + ".")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Пакетное удаление завершилось ошибкой: " + (e.message ?: e.javaClass.simpleName))
