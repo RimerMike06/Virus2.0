@@ -155,6 +155,48 @@ class AndroidAppUninstallTool(context: Context) : AssistantTool {
 
 class AndroidAppInstallTool(context: Context) : AssistantTool {
     private val app = context.applicationContext
+
+    override fun bindApprovalArguments(arguments: Map<String, String>): Map<String, String> {
+        val raw = arguments["uri"]?.trim().orEmpty()
+        val source = runCatching { Uri.parse(raw) }.getOrNull()
+            ?: error("Не удалось прочитать URI APK.")
+        require(source.scheme == "content") {
+            "Для установки нужен APK, выбранный через системный выбор файла (content URI)."
+        }
+        val displayName = app.contentResolver.query(
+            source, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index) else null
+            } else null
+        } ?: source.lastPathSegment ?: "selected.apk"
+        require(displayName.lowercase(java.util.Locale.ROOT).endsWith(".apk")) {
+            "Выбранный документ не имеет расширения .apk."
+        }
+        val directory = java.io.File(app.cacheDir, ApprovedShareFileProvider.SHARE_DIRECTORY)
+        require(directory.exists() || directory.mkdirs()) { "Не удалось подготовить приватное хранилище APK." }
+        directory.listFiles()?.filter { it.isFile && System.currentTimeMillis() - it.lastModified() > 24L * 60L * 60L * 1000L }?.forEach { it.delete() }
+        val token = java.util.UUID.randomUUID().toString()
+        val pinned = java.io.File(directory, token)
+        val size = try {
+            app.contentResolver.openInputStream(source)?.use {
+                ApprovalResourceFingerprint.copyBounded(it, pinned, 256L * 1024L * 1024L)
+            } ?: error("Android не предоставил содержимое выбранного APK.")
+        } catch (error: Exception) {
+            pinned.delete()
+            throw IllegalStateException("Не удалось зафиксировать APK: ${error.message ?: error.javaClass.simpleName}")
+        }
+        return arguments + mapOf(
+            "__virus_resource_path" to pinned.absolutePath,
+            "__virus_resource_token" to token,
+            "__virus_resource_name" to displayName,
+            "__virus_resource_size" to size.toString(),
+            "__virus_resource_sha256" to ApprovalResourceFingerprint.sha256(pinned),
+            "__virus_resource_source" to "выбранный APK через Android"
+        )
+    }
+
     override val descriptor = AssistantToolDescriptor(
         "android.app_install",
         "Open Android's package installer for a user-selected APK content URI. Android handles source permission and final confirmation.",
@@ -162,22 +204,48 @@ class AndroidAppInstallTool(context: Context) : AssistantTool {
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
-        val raw = arguments["uri"]?.trim().orEmpty()
-        val uri = runCatching { Uri.parse(raw) }.getOrNull()
-            ?: return ToolExecutionResult(false, "Не удалось прочитать URI APK.")
-        if (uri.scheme != "content") return ToolExecutionResult(false, "Для установки нужен APK, выбранный через системный выбор файла (content URI).")
+        val allowedKeys = setOf(
+            "uri", "__virus_resource_path", "__virus_resource_token",
+            "__virus_resource_name", "__virus_resource_size",
+            "__virus_resource_sha256", "__virus_resource_source"
+        )
+        if (arguments.keys.any { it !in allowedKeys }) {
+            return ToolExecutionResult(false, "Переданы неизвестные параметры установки APK.")
+        }
+        val path = arguments["__virus_resource_path"]
+            ?: return ToolExecutionResult(false, "APK не был зафиксирован при подготовке подтверждения.")
+        val token = arguments["__virus_resource_token"]
+            ?: return ToolExecutionResult(false, "Не зафиксирован идентификатор APK.")
+        val expectedHash = arguments["__virus_resource_sha256"]
+            ?: return ToolExecutionResult(false, "Не зафиксирована контрольная сумма APK.")
+        val directory = java.io.File(app.cacheDir, ApprovedShareFileProvider.SHARE_DIRECTORY).canonicalFile
+        val pinned = java.io.File(path).canonicalFile
+        if (pinned.parentFile != directory || pinned.name != token || !pinned.isFile) {
+            return ToolExecutionResult(false, "Приватная копия APK отсутствует или имеет неверный путь. Повтори запрос установки.")
+        }
         return try {
+            require(ApprovalResourceFingerprint.sha256(pinned) == expectedHash) {
+                "Приватная копия APK изменилась после подтверждения. Ничего не установлено; повтори запрос."
+            }
+            val name = arguments["__virus_resource_name"] ?: "selected.apk"
+            val uri = Uri.Builder()
+                .scheme("content")
+                .authority(app.packageName + ".approvedfiles")
+                .appendPath(token)
+                .appendPath(name)
+                .build()
             if (android.os.Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
                 app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return ToolExecutionResult(false, "Android открыл настройку установки из этого источника. Разреши её для VIRUS, затем снова выбери APK-файл.")
+                return ToolExecutionResult(false, "Android открыл настройку установки из этого источника. Разреши её для VIRUS, затем снова подтверди установку APK.")
             }
             app.startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 data = uri
+                type = "application/vnd.android.package-archive"
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 putExtra(Intent.EXTRA_RETURN_RESULT, true)
             })
-            ToolExecutionResult(true, "Открыт системный установщик Android. Если потребуется, разреши установку из этого источника и подтверди установку в системном окне.")
+            ToolExecutionResult(true, "Открыт системный установщик Android с неизменяемой копией APK. Установка произойдёт только после твоего подтверждения в системном окне.")
         } catch (e: Exception) {
             ToolExecutionResult(false, "Не удалось открыть установщик Android: ${e.message ?: e.javaClass.simpleName}")
         }
