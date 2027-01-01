@@ -36,7 +36,7 @@ interface AutonomousTaskDao {
     @Query("SELECT * FROM autonomous_tasks WHERE id = :id")
     suspend fun findById(id: String): AutonomousTaskEntity?
 
-    @Query("SELECT * FROM autonomous_tasks WHERE status IN ('QUEUED','RUNNING','WAITING_FOR_APPROVAL') ORDER BY createdAtMillis")
+    @Query("SELECT * FROM autonomous_tasks WHERE status IN ('QUEUED','RUNNING','WAITING_FOR_APPROVAL','APPROVAL_EXECUTING') ORDER BY createdAtMillis")
     suspend fun findPending(): List<AutonomousTaskEntity>
 
     @Query("SELECT * FROM autonomous_tasks ORDER BY createdAtMillis")
