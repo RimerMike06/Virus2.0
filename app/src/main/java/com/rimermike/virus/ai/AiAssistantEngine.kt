@@ -174,9 +174,10 @@ VIRUS покажет пользователю инструмент и парам
                 val id = ToolKnowledgeCatalog.toolIdForFunction(call.functionName, registry.descriptors())
                     ?: return@mapNotNull null
                 val args = call.arguments.toStringMap()
-                if (!registry.requiresApproval(id, args)) return@mapNotNull null
                 val descriptor = registry.descriptors().firstOrNull { it.id == id }
                     ?: return@mapNotNull null
+                if (ToolKnowledgeCatalog.validateArguments(descriptor, args) != null) return@mapNotNull null
+                if (!registry.requiresApproval(id, args)) return@mapNotNull null
                 PendingToolProposal(id, descriptor.description, args)
             }
             if (approvalCandidates.isNotEmpty()) {
@@ -229,6 +230,11 @@ VIRUS покажет пользователю инструмент и парам
                     toolId == null || descriptor == null -> {
                         blocked++
                         "Инструмент не запущен: неизвестное имя функции."
+                    }
+                    ToolKnowledgeCatalog.validateArguments(descriptor, args) != null -> {
+                        blocked++
+                        "Инструмент не запущен: параметры не соответствуют схеме. " +
+                            ToolKnowledgeCatalog.validateArguments(descriptor, args).orEmpty()
                     }
                     !ToolKnowledgeCatalog.mayAutoExecute(toolId, args, descriptor.risk, userIntent) -> {
                         if (captureApprovalProposal && response.toolCalls.size == 1 &&
