@@ -128,7 +128,7 @@ object ToolKnowledgeCatalog {
             "android.volume" -> arguments.keys.all { it == "stream" || it == "action" } &&
                 (arguments["action"] == null || arguments["action"].equals("get", true)) &&
                 (arguments["stream"] == null || arguments["stream"]!!.lowercase() in setOf("media", "ring", "alarm", "notification", "system")) &&
-                explicitlyRequests("текущая громкость", "какая громкость", "проверь громкость", "volume level")
+                explicitlyRequests("текущая громкость", "какая громкость", "какая сейчас громкость", "проверь громкость", "volume level")
             "android.brightness" -> arguments.keys.all { it == "action" } &&
                 (arguments["action"] == null || arguments["action"].equals("get", true)) &&
                 explicitlyRequests("текущая яркость", "какая яркость", "проверь яркость", "brightness level")
