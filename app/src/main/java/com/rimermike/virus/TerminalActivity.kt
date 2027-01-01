@@ -140,7 +140,7 @@ internal class TerminalCommandRunner(private val workingDirectory: File) {
         val rest = command.arguments
         return try {
             when (command.name) {
-                "help" -> "Доступные команды:\\nhelp — справка\\npwd — текущая папка\\nls [путь] — список файлов\\ncat <файл> — прочитать файл\\necho <текст> — вывести текст\\ndate — дата и время\\nwhoami — идентификатор приложения\\nuname — сведения о системе\\ngetprop [имя] — свойства Android\\ndf — свободное место\\nps — список процессов\\nid — идентификатор процесса\\nclear — очистить экран"
+                "help" -> "Доступные команды:\nhelp — справка\npwd — текущая папка\nls [путь] — список файлов\nfind [путь] — поиск файлов до 4 уровней\ncat <файл> — прочитать файл\nhead <файл> / tail <файл> — первые/последние 50 строк\ngrep <текст> <файл> — поиск текста\nstat <путь> — метаданные файла\nwc <файл> — строки, слова и байты\ndu <путь> — размер файла или папки\necho <текст> — вывести текст\ndate — дата и время\nwhoami — идентификатор приложения\nuname — сведения о системе\ngetprop [имя] — свойства Android\ndf — свободное место\nps — список процессов\nid — идентификатор процесса\nclear — очистить экран"
                 "pwd" -> workingDirectory.absolutePath
                 "echo" -> rest.joinToString(" ")
                 "whoami" -> "uid=${android.os.Process.myUid()} appId=${workingDirectory.absolutePath}"
@@ -154,6 +154,27 @@ internal class TerminalCommandRunner(private val workingDirectory: File) {
                     val path = resolveSandboxPath(rest[0])
                     if (path == null) "Ошибка: читать можно только файлы внутри рабочей папки VIRUS."
                     else runSystem(listOf("/system/bin/cat", path.absolutePath))
+                }
+                "stat", "wc", "head", "tail", "du" -> {
+                    val path = resolveSandboxPath(rest[0])
+                    if (path == null) "Ошибка: путь выходит за пределы рабочей папки VIRUS."
+                    else when (command.name) {
+                        "stat" -> runSystem(listOf("/system/bin/stat", path.absolutePath))
+                        "wc" -> runSystem(listOf("/system/bin/wc", "-l", "-w", "-c", path.absolutePath))
+                        "head" -> runSystem(listOf("/system/bin/head", "-n", "50", path.absolutePath))
+                        "tail" -> runSystem(listOf("/system/bin/tail", "-n", "50", path.absolutePath))
+                        else -> runSystem(listOf("/system/bin/du", "-h", path.absolutePath))
+                    }
+                }
+                "grep" -> {
+                    val path = resolveSandboxPath(rest[1])
+                    if (path == null) "Ошибка: искать можно только внутри рабочей папки VIRUS."
+                    else runSystem(listOf("/system/bin/grep", "-F", "-n", "--", rest[0], path.absolutePath))
+                }
+                "find" -> {
+                    val path = rest.firstOrNull()?.let(::resolveSandboxPath) ?: if (rest.isEmpty()) workingDirectory.canonicalFile else null
+                    if (path == null) "Ошибка: путь выходит за пределы рабочей папки VIRUS."
+                    else runSystem(listOf("/system/bin/find", path.absolutePath, "-maxdepth", "4", "-type", "f", "-print"))
                 }
                 "date" -> runSystem(listOf("/system/bin/date"))
                 "uname" -> runSystem(listOf("/system/bin/uname", "-a"))
