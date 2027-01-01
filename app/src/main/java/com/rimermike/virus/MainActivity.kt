@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
@@ -33,6 +34,7 @@ import com.rimermike.virus.core.AndroidNetworkToolPack
 import com.rimermike.virus.core.AndroidDeviceControlToolPack
 import com.rimermike.virus.core.AndroidFileManagerToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
+import com.rimermike.virus.core.VirusAccessibilityService
 import android.net.Uri
 import java.util.concurrent.Executors
 
@@ -241,6 +243,22 @@ class MainActivity : Activity() {
         chatPanel.addView(space(8))
         chatPanel.addView(answer)
         content.addView(chatPanel)
+        content.addView(space(14))
+        val accessibilityPanel = panel(
+            "Управление экраном",
+            "Для чтения структуры экрана, снимков и подтверждённых жестов включи службу VIRUS в настройках специальных возможностей Android. Доступ можно отключить в любой момент."
+        )
+        accessibilityPanel.addView(Button(this).apply {
+            text = "Открыть настройки специальных возможностей"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (error: Exception) {
+                    showMessage("Не удалось открыть настройки: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+        })
+        content.addView(accessibilityPanel)
         content.addView(space(14))
         content.addView(panel(
             "Ядро VIRUS",
