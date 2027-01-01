@@ -75,7 +75,11 @@ object SystemSelfDiagnostics {
             "network.http_get" to "Would send a request to an external server.",
             "network.api_get" to "Would send a request to an external API.",
             "network.download" to "Would access the network and create a file in app storage.",
-            "network.upload" to "Would transmit a user-selected file to an external server."
+            "network.upload" to "Would transmit a user-selected file to an external server.",
+            "android.screen_tree" to "Reads visible UI text and structure that may contain private information; requires explicit user confirmation.",
+            "android.screen_screenshot" to "Captures potentially sensitive screen contents; requires explicit user confirmation.",
+            "android.screen_tap" to "Performs a UI action that may submit, delete, purchase, or change data; requires explicit user confirmation.",
+            "android.screen_swipe" to "Performs a UI gesture that may trigger an unknown action; requires explicit user confirmation."
         )
 
         val lines = mutableListOf<String>()
@@ -106,16 +110,16 @@ object SystemSelfDiagnostics {
                     ?: "No approved side-effect-free automated probe is defined for this tool."
                 lines += "[MANUAL] ${descriptor.id} | risk=${descriptor.risk}"
                 lines += reason
-                if (descriptor.risk == com.rimermike.virus.core.ActionRisk.DESTRUCTIVE) {
-                    // Registry rejects an unapproved destructive call before tool execution.
+                if (descriptor.risk != com.rimermike.virus.core.ActionRisk.SAFE) {
+                    // Registry rejects an unapproved confirmation-required call before tool execution.
                     val gateCheck = registry.execute(descriptor.id, emptyMap())
                     val blocked = !gateCheck.success &&
                         gateCheck.message.contains("подтверждение", ignoreCase = true)
                     if (blocked) {
-                        lines += "[GUARD PASS] Destructive action is blocked without explicit approval."
+                        lines += "[GUARD PASS] Confirmation-required action is blocked without explicit approval."
                     } else {
                         failed++
-                        lines += "[GUARD FAIL] Destructive action was not safely blocked: ${gateCheck.message}"
+                        lines += "[GUARD FAIL] Confirmation-required action was not safely blocked: ${gateCheck.message}"
                     }
                 }
             } else {
@@ -145,6 +149,7 @@ object SystemSelfDiagnostics {
             "• Clipboard contents, chat history, API credentials, and installed-app list",
             "• Network requests to external URLs and file uploads",
             "• Changes to volume, brightness, ringer, notification or DND settings",
+            "• Reading screen contents, screenshots, taps and swipes through Accessibility Service",
             "",
             "These are deliberately excluded because they can expose personal data, cause side effects, or require user-selected targets.",
             "A PASS means the API call completed, not that the physical component is guaranteed healthy.",
