@@ -12,7 +12,7 @@ import java.io.File
 
 /**
  * Read-only, temporary content access to immutable copies created for an
- * explicitly approved Sharesheet operation.
+ * explicitly approved external handoff (Sharesheet or Android package installer).
  */
 class ApprovedShareFileProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
