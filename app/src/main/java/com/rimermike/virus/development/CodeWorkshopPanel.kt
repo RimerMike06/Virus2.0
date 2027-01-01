@@ -326,7 +326,11 @@ class CodeWorkshopPanel(
             }
             content.addView(check)
             val diff = buildProposalPreview(change.originalContent, change.proposedContent)
-            content.addView(text(diff.take(MAX_BATCH_FILE_PREVIEW_CHARS), 11, secondary))
+            val visibleDiff = diff.take(MAX_BATCH_FILE_PREVIEW_CHARS)
+            content.addView(text(
+                visibleDiff + if (diff.length > visibleDiff.length) "\n… preview сокращён; полное содержимое файла будет проверено перед записью." else "",
+                11, secondary
+            ))
         }
         content.addView(text(
             "При ошибке записи VIRUS попытается восстановить уже изменённые файлы. Android SAF не гарантирует атомарность; при конфликте исходные снимки сохраняются для восстановления.",
