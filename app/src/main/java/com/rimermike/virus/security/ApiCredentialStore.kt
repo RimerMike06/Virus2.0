@@ -4,7 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import java.nio.charset.StandardCharsets\nimport java.security.MessageDigest
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -41,6 +42,31 @@ class ApiCredentialStore(context: Context) {
             GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
         )
         return String(cipher.doFinal(Base64.decode(ciphertext, Base64.NO_WRAP)), StandardCharsets.UTF_8)
+    }
+
+    /** Encrypts app-private user data with the same non-exportable Android Keystore key. */
+    fun encryptLocalData(plaintext: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        val encrypted = cipher.doFinal(plaintext.toByteArray(StandardCharsets.UTF_8))
+        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." +
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+    }
+
+    /** Returns null only when no encrypted payload can be decoded; authentication errors propagate. */
+    fun decryptLocalData(payload: String): String {
+        val parts = payload.split('.', limit = 2)
+        require(parts.size == 2) { "Invalid encrypted local data." }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            getOrCreateSecretKey(),
+            GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP))
+        )
+        return String(
+            cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)),
+            StandardCharsets.UTF_8
+        )
     }
 
     fun saveMcpToken(serverId: String, token: String) {
