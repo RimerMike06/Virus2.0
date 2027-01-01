@@ -26,6 +26,11 @@ data class ProjectBatchFileProposal(
     val originalContent: String,
     val proposedContent: String
 )
+
+data class ProjectBatchProposal(
+    val workspaceId: String,
+    val files: List<ProjectBatchFileProposal>
+)
 class CodeWorkshopPanel(
     context: Context,
     private val onAddProject: () -> Unit,
@@ -259,10 +264,15 @@ class CodeWorkshopPanel(
     }
 
     /** Reviews and applies one multi-file proposal with one explicit confirmation. */
-    fun offerAiBatchProposal(proposals: List<ProjectBatchFileProposal>) {
+    fun offerAiBatchProposal(proposal: ProjectBatchProposal) {
+        val proposals = proposal.files
         val project = selectedProject
         if (project == null) {
             showMessage("Сначала выбери проект в Code Workshop.")
+            return
+        }
+        if (project.id != proposal.workspaceId) {
+            showMessage("Предложение подготовлено для другого проекта. Выбери соответствующий проект и повтори запрос.")
             return
         }
         if (hasUnsavedChanges()) {
