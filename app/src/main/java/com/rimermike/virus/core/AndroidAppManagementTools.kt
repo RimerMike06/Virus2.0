@@ -56,7 +56,7 @@ class AndroidAppDetailsTool(context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor(
         "android.app_details",
         "Open Android's system app-details screen where the user can inspect permissions, storage and notifications.",
-        ActionRisk.SAFE
+        ActionRisk.REQUIRES_CONFIRMATION
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -87,7 +87,7 @@ class AndroidAppUninstallTool(context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor(
         "android.app_uninstall",
         "Request uninstall of an installed launcher app. Android always displays its own confirmation; this tool cannot silently remove apps.",
-        ActionRisk.SAFE
+        ActionRisk.DESTRUCTIVE
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
@@ -118,7 +118,7 @@ class AndroidAppInstallTool(context: Context) : AssistantTool {
     override val descriptor = AssistantToolDescriptor(
         "android.app_install",
         "Open Android's package installer for a user-selected APK content URI. Android handles source permission and final confirmation.",
-        ActionRisk.SAFE
+        ActionRisk.DESTRUCTIVE
     )
 
     override fun execute(arguments: Map<String, String>, context: ToolExecutionContext): ToolExecutionResult {
