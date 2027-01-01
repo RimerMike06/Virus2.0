@@ -30,6 +30,8 @@ class LearningMemoryStore(
     private val maxEntries: Int = 200,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
+    init { require(maxEntries > 0) { "maxEntries must be positive." } }
+
     private val preferences = context.applicationContext
         .getSharedPreferences("virus_learning_memory", Context.MODE_PRIVATE)
     private val encryption = ApiCredentialStore(context.applicationContext)
