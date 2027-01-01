@@ -43,7 +43,10 @@ data class ProjectPatchSnapshot(
     val relativePath: String,
     val originalContent: String,
     val appliedRevision: String?,
-    val originalRevision: String
+    val originalRevision: String,
+    val operationId: String = UUID.randomUUID().toString(),
+    val operationKind: String = "SINGLE",
+    val createdAtMillis: Long = System.currentTimeMillis()
 )
 
 data class ProjectPatchApproval internal constructor(internal val nonce: String)
