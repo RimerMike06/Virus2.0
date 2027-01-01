@@ -22,6 +22,7 @@ import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
 import com.rimermike.virus.core.AndroidDiagnosticsTool
+import com.rimermike.virus.core.AndroidToolPack
 import com.rimermike.virus.core.AssistantToolRegistry
 import java.util.concurrent.Executors
 
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
     private val toolRegistry by lazy { AssistantToolRegistry().apply {
         register(AndroidDiagnosticsTool(applicationContext))
+        AndroidToolPack.registerInto(this, applicationContext)
         register(TerminalAssistantTool(filesDir))
     } }
 
@@ -194,9 +196,12 @@ class MainActivity : Activity() {
             text = "Проверить устройство"
             setOnClickListener {
                 val result = toolRegistry.execute("android.device_info", emptyMap())
+                val diagnostics = listOf("android.battery", "android.memory", "android.storage", "android.cpu", "android.thermal", "android.sensors", "android.network")
+                    .map { id -> toolRegistry.execute(id, emptyMap()).message }
+                val fullReport = (listOf(result.message) + diagnostics).joinToString("\n\n")
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle(if (result.success) "Диагностика Android" else "Ошибка диагностики")
-                    .setMessage(result.message)
+                     .setMessage(fullReport)
                     .setPositiveButton("Закрыть", null)
                     .show()
             }
