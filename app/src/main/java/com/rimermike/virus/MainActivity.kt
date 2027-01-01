@@ -1236,6 +1236,23 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Formats pinned resource identity separately from the tool's ordinary arguments. */
+    private fun formatApprovalArguments(arguments: Map<String, String>): String = buildString {
+        val resourceName = arguments["__virus_resource_name"]
+        val resourceSize = arguments["__virus_resource_size"]?.toLongOrNull()
+        val resourceHash = arguments["__virus_resource_sha256"]
+        if (resourceName != null || resourceHash != null) {
+            append("Зафиксированный объект: ").append(resourceName ?: "ресурс").append("\n")
+            resourceSize?.let { append("Размер: ").append(it).append(" байт\n") }
+            resourceHash?.let { append("SHA-256: ").append(it).append("\n") }
+        }
+        val visible = arguments.filterKeys { !it.startsWith("__virus_resource_") }
+        append("Параметры операции:")
+        if (visible.isEmpty()) append("\n(нет)") else visible.forEach { (key, value) ->
+            append("\n").append(key).append(" = ").append(value.take(500))
+        }
+    }
+
     private fun showChatToolApproval(
         proposal: PendingToolApproval,
         output: TextView,
@@ -1250,10 +1267,7 @@ class MainActivity : Activity() {
         val summary = buildString {
             append("Инструмент: ").append(proposal.toolId)
             append("\n").append(proposal.description)
-            append("\n\nТочные параметры:")
-            if (proposal.arguments.isEmpty()) append("\n(нет)") else proposal.arguments.forEach { (key, value) ->
-                append("\n").append(key).append(" = ").append(value.take(500))
-            }
+            append("\n\n").append(formatApprovalArguments(proposal.arguments))
             append("\n\nVIRUS пока не выполнял это действие. Подтверждение относится только к указанным параметрам и одному вызову.")
         }
         AlertDialog.Builder(this)
@@ -1383,10 +1397,7 @@ class MainActivity : Activity() {
             append("\n\nШаг: ").append(step.instruction)
             append("\n\nИнструмент: ").append(toolId)
             append("\n").append(description)
-            append("\n\nТочные параметры:")
-            if (arguments.isEmpty()) append("\n(нет)") else arguments.forEach { (key, value) ->
-                append("\n").append(key).append(" = ").append(value.take(500))
-            }
+            append("\n\n").append(formatApprovalArguments(arguments))
             append("\n\nОперация не будет выполнена, пока ты явно не нажмёшь «Выполнить». Подтверждение относится только к этим параметрам и одному вызову.")
         }
         AlertDialog.Builder(this)
