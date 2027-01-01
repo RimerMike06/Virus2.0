@@ -22,6 +22,7 @@ import com.rimermike.virus.ai.AiProviderClient
 import com.rimermike.virus.ai.AiAssistantEngine
 import com.rimermike.virus.ai.ChatMemoryStore
 import com.rimermike.virus.ai.TaskPlanner
+import com.rimermike.virus.ai.SkillStore
 import com.rimermike.virus.core.AndroidDiagnosticsTool
 import com.rimermike.virus.core.AndroidToolPack
 import com.rimermike.virus.core.AndroidManagementToolPack
@@ -57,7 +58,7 @@ class MainActivity : Activity() {
     private val credentials by lazy { ApiCredentialStore(applicationContext) }
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val providerClient by lazy { AiProviderClient(credentials) }
-    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext)) }
+    private val assistant by lazy { AiAssistantEngine(providerClient, ChatMemoryStore(applicationContext), SkillStore(applicationContext)) }
     private val taskPlanner by lazy { TaskPlanner(providerClient) }
     private val toolRegistry by lazy { (application as VirusApplication).toolRegistry }
     override fun onCreate(savedInstanceState: Bundle?) {
