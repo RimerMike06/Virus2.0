@@ -2,7 +2,6 @@ package com.rimermike.virus.ai
 
 import com.rimermike.virus.core.ActionRisk
 import com.rimermike.virus.core.AssistantToolDescriptor
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,7 +46,7 @@ class ToolKnowledgeCatalogTest {
         assertTrue(catalog.contains("future.unknown"))
         assertTrue(catalog.contains("не угадывай их"))
     }
-}
+
     @Test
     fun mapsFunctionNamesBackToExactToolIdsIncludingUnderscores() {
         val ids = listOf("android.file_batch_delete", "terminal.read_only", "android.device_info")
@@ -64,7 +63,7 @@ class ToolKnowledgeCatalogTest {
         assertEquals(1, definitions.size)
         assertEquals("virus_android_file_list", definitions.single().functionName)
         assertEquals("object", definitions.single().parameters.getString("type"))
-        assertTrue(definitions.single().parameters.getBoolean("additionalProperties") == false)
+        assertFalse(definitions.single().parameters.getBoolean("additionalProperties"))
         assertTrue(definitions.single().parameters.getJSONObject("properties").has("path"))
     }
 
@@ -85,4 +84,4 @@ class ToolKnowledgeCatalogTest {
         assertFalse(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "rm -rf ."), ActionRisk.SAFE))
         assertFalse(ToolKnowledgeCatalog.mayAutoExecute("terminal.read_only", mapOf("command" to "pwd; rm -rf ."), ActionRisk.SAFE))
     }
-
+}
