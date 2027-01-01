@@ -93,15 +93,20 @@ class AutonomousTaskEngineTest {
         assertEquals(AutonomousTaskStatus.WAITING_FOR_APPROVAL, waiting.status)
         assertEquals(0, waiting.currentStep)
 
-        val completed = engine.resolveApproval(
+        val checkpoint = engine.resolveApproval(
             waiting.id,
             approved = true,
             executionResult = StepExecutionResult(true, "Пользователь подтвердил; операция выполнена и проверена")
         )
 
+        assertEquals(AutonomousTaskStatus.QUEUED, checkpoint.status)
+        assertEquals(1, checkpoint.currentStep)
+        assertEquals(AutonomousStepStatus.SUCCEEDED, checkpoint.steps[0].status)
+        assertEquals(listOf("Изменить данные"), executed)
+
+        val completed = engine.resume(waiting.id)
         assertEquals(AutonomousTaskStatus.COMPLETED, completed.status)
         assertEquals(2, completed.currentStep)
-        assertEquals(AutonomousStepStatus.SUCCEEDED, completed.steps[0].status)
         assertEquals(AutonomousStepStatus.SUCCEEDED, completed.steps[1].status)
         assertEquals(listOf("Изменить данные", "Проверить результат"), executed)
     }
