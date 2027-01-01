@@ -128,7 +128,7 @@ $response
                 repaired.startsWith("Нет сохранённого API-ключа") ||
                 repaired.startsWith("Ошибка подключения:")
             ) throw IllegalStateException(repaired)
-            try {
+            return try {
                 TaskPlanParser.parse(repaired)
             } catch (repairError: IllegalArgumentException) {
                 throw IllegalArgumentException(
