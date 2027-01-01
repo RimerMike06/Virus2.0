@@ -79,7 +79,8 @@ object SystemSelfDiagnostics {
             "android.screen_tree" to "Reads visible UI text and structure that may contain private information; requires explicit user confirmation.",
             "android.screen_screenshot" to "Captures potentially sensitive screen contents; requires explicit user confirmation.",
             "android.screen_tap" to "Performs a UI action that may submit, delete, purchase, or change data; requires explicit user confirmation.",
-            "android.screen_swipe" to "Performs a UI gesture that may trigger an unknown action; requires explicit user confirmation."
+            "android.screen_swipe" to "Performs a UI gesture that may trigger an unknown action; requires explicit user confirmation.",
+            "android.screen_analyze" to "Transmits the latest screenshot to the explicitly selected AI provider for image analysis; requires explicit confirmation."
         )
 
         val lines = mutableListOf<String>()
