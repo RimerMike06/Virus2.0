@@ -634,6 +634,16 @@ class MainActivity : Activity() {
             }
         })
         toolsPanel.addView(Button(this).apply {
+            text = "Проанализировать последний снимок"
+            setOnClickListener {
+                runConfirmedTool(
+                    "android.screen_analyze",
+                    emptyMap(),
+                    "Последний снимок экрана будет передан выбранному ИИ-провайдеру для визуального анализа. На изображении могут быть личные данные. Автоматического переключения на другого провайдера не будет."
+                )
+            }
+        })
+        toolsPanel.addView(Button(this).apply {
             text = "Нажать элемент по тексту"
             setOnClickListener {
                 showFileOperationFields("Нажатие на экране", listOf("Точный видимый текст элемента")) { values ->
