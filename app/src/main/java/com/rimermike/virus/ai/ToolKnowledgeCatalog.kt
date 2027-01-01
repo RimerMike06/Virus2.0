@@ -100,13 +100,24 @@ object ToolKnowledgeCatalog {
      * Risk labels alone are insufficient because some legacy descriptors are
      * marked SAFE even when their arguments can change device state.
      */
-    fun mayAutoExecute(toolId: String, arguments: Map<String, String>, risk: ActionRisk): Boolean {
+    fun mayAutoExecute(
+        toolId: String,
+        arguments: Map<String, String>,
+        risk: ActionRisk,
+        userIntent: String
+    ): Boolean {
         if (risk != ActionRisk.SAFE || toolId !in automaticReadOnlyTools) return false
+        val intent = userIntent.lowercase()
+        fun explicitlyRequests(vararg phrases: String) = phrases.any { intent.contains(it) }
         return when (toolId) {
-            "android.clipboard_read", "android.file_read" -> arguments.isEmpty()
-            "android.file_list" -> arguments.keys.all { it == "path" }
-            "android.file_search" -> arguments.keys.all { it == "query" } && !arguments["query"].isNullOrBlank()
-            "android.app_info" -> arguments.keys.all { it == "app" } && !arguments["app"].isNullOrBlank()
+            "android.clipboard_read" -> arguments.isEmpty() && explicitlyRequests("буфер обмена", "clipboard")
+            "android.file_read" -> arguments.isEmpty() && explicitlyRequests("прочитай файл", "прочитать файл", "содержимое файла", "выбранный файл", "read file", "read selected document")
+            "android.file_list" -> arguments.keys.all { it == "path" } && explicitlyRequests("список файлов", "покажи файлы", "содержимое папки", "list files", "list folder")
+            "android.file_search" -> arguments.keys.all { it == "query" } && !arguments["query"].isNullOrBlank() &&
+                explicitlyRequests("найди файл", "найти файл", "поиск файла", "search file", "find file")
+            "android.app_list" -> arguments.isEmpty() && explicitlyRequests("список приложений", "какие приложения", "установленные приложения", "installed apps", "list apps")
+            "android.app_info" -> arguments.keys.all { it == "app" } && !arguments["app"].isNullOrBlank() &&
+                explicitlyRequests("информация о приложении", "сведения о приложении", "версия приложения", "app info", "app version")
             "android.volume" -> arguments.keys.all { it == "stream" || it == "action" } &&
                 (arguments["action"] == null || arguments["action"].equals("get", true)) &&
                 (arguments["stream"] == null || arguments["stream"]!!.lowercase() in setOf("media", "ring", "alarm", "notification", "system"))
@@ -124,9 +135,10 @@ object ToolKnowledgeCatalog {
                 val executable = command.substringBefore(' ').lowercase()
                 val safeCommands = setOf("pwd", "ls", "cat", "head", "tail", "grep", "find", "stat", "wc", "du", "date", "uname", "getprop", "df", "ps", "id", "help")
                 arguments.keys == setOf("command") && command.isNotBlank() && executable in safeCommands &&
+                    explicitlyRequests("терминал", "команду", "выполни команду", "terminal", "run command") &&
                     command.none { it == ';' || it == '|' || it == '&' || it == '$' || it == '>' || it == '<' || it.code == 96 || it.code < 32 }
             }
-            "network.diagnostics", "android.device_info", "android.app_list",
+            "network.diagnostics", "android.device_info",
             "android.battery", "android.memory", "android.storage", "android.cpu",
             "android.thermal", "android.sensors", "android.network" -> arguments.isEmpty()
             else -> false
