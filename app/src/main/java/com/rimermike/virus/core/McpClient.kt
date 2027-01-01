@@ -4,7 +4,8 @@ import android.content.Context
 import com.rimermike.virus.security.ApiCredentialStore
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URI\nimport java.net.InetAddress
+import java.net.URI
+import java.net.InetAddress
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
