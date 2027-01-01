@@ -64,9 +64,10 @@ private class AndroidSafWorkspace(context: Context) {
         )
         app.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
-                return columns.joinToString("|") { column ->
+                return columns.joinToString("") { column ->
                     val index = cursor.getColumnIndex(column)
-                    if (index < 0 || cursor.isNull(index)) "" else cursor.getString(index)
+                    val value = if (index < 0 || cursor.isNull(index)) "" else cursor.getString(index)
+                    "${value.length}:$value"
                 }
             }
         }
