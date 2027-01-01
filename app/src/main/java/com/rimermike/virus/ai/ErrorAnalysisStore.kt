@@ -24,6 +24,12 @@ data class ErrorAnalysisEntry(
  * Stores observed failure evidence separately from inferred causes.
  * Entries are diagnostic history only; they never become instructions automatically.
  */
+data class ErrorAnalysisSummary(
+    val totalEntries: Int,
+    val hypotheses: Map<String, ErrorCauseHypothesis>,
+    val recurringPatterns: List<ErrorPattern>
+)
+
 class ErrorAnalysisStore(
     context: Context,
     private val maxEntries: Int = 200,
@@ -82,6 +88,17 @@ class ErrorAnalysisStore(
                 }
             }.takeLast(maxEntries)
         } catch (_: Exception) { emptyList() }
+    }
+
+    /** Returns hypotheses and recurring patterns without promoting them to verified causes. */
+    @Synchronized
+    fun diagnosticSummary(): ErrorAnalysisSummary {
+        val entries = all()
+        return ErrorAnalysisSummary(
+            totalEntries = entries.size,
+            hypotheses = entries.takeLast(50).map { it.id to ErrorAnalysisAnalyzer.classify(it) }.toMap(),
+            recurringPatterns = ErrorAnalysisAnalyzer.recurringPatterns(entries)
+        )
     }
 
     @Synchronized
