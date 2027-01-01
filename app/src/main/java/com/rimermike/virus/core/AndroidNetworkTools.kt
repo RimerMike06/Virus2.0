@@ -157,9 +157,17 @@ class AndroidUploadTool(context: Context) : AssistantTool {
             val uri = Uri.parse(rawUri)
             val mime = app.contentResolver.getType(uri) ?: "application/octet-stream"
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "upload.bin"
-            val bytes = app.contentResolver.openInputStream(uri)?.use { it.readNBytes(SafeNetwork.MAX_DOWNLOAD_BYTES + 1) }
-                ?: error("Не удалось прочитать выбранный файл.")
-            require(bytes.size <= SafeNetwork.MAX_DOWNLOAD_BYTES) { "Файл больше 10 МиБ." }
+            val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() + count <= SafeNetwork.MAX_DOWNLOAD_BYTES) { "Файл больше 10 МиБ." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: error("Не удалось прочитать выбранный файл.")
             val boundary = "VIRUS-${UUID.randomUUID()}"
             val connection = SafeNetwork.open(endpoint, "POST").apply {
                 doOutput = true
