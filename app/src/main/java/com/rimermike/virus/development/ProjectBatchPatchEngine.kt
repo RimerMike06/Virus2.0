@@ -158,9 +158,7 @@ class ProjectBatchPatchEngine(
                     item.change.expectedRevision
                 )
                 applied += item
-                runCatching {
-                    snapshotStore.markApplied(workspace.id, item.snapshotId, written.revision)
-                }
+                snapshotStore.markApplied(workspace.id, item.snapshotId, written.revision)
             } catch (error: Exception) {
                 // A provider can fail after opening its output stream. Inspect the file
                 // before deciding whether compensation is safe or even necessary.
