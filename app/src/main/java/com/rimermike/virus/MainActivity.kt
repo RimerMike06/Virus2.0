@@ -1430,6 +1430,20 @@ class MainActivity : Activity() {
             .setMessage(summary)
             .setPositiveButton("Выполнить") { _, _ ->
                 aiExecutor.execute {
+                    val approval = try {
+                        val current = app.toolRegistry.descriptors().firstOrNull { it.id == toolId }
+                            ?: throw IllegalStateException("Инструмент отключён до подтверждения.")
+                        require(
+                            current.description == descriptor.description &&
+                                current.risk == descriptor.risk &&
+                                current.inputSchema?.toString() == descriptor.inputSchema?.toString()
+                        ) { "Описание или схема инструмента изменились после показа подтверждения. Запроси действие заново." }
+                        app.toolRegistry.approve(toolId, arguments)
+                            ?: throw IllegalStateException("Не удалось создать одноразовое подтверждение.")
+                    } catch (error: Exception) {
+                        runOnUiThread { showMessage("Не удалось подготовить подтверждение. Действие не запускалось. Причина: ${error.message ?: error.javaClass.simpleName}") }
+                        return@execute
+                    }
                     val approvalClaimed = try {
                         app.taskEngine.beginApproval(task.id)
                     } catch (error: Exception) {
@@ -1440,20 +1454,7 @@ class MainActivity : Activity() {
                         runOnUiThread { showMessage("Это подтверждение уже обработано или открыто в другом окне. Действие не запускалось повторно.") }
                         return@execute
                     }
-                    val result = try {
-                        val current = app.toolRegistry.descriptors().firstOrNull { it.id == toolId }
-                            ?: throw IllegalStateException("Инструмент отключён до подтверждения.")
-                        require(
-                            current.description == descriptor.description &&
-                                current.risk == descriptor.risk &&
-                                current.inputSchema?.toString() == descriptor.inputSchema?.toString()
-                        ) { "Описание или схема инструмента изменились после показа подтверждения. Запроси действие заново." }
-                        val approval = app.toolRegistry.approve(toolId, arguments)
-                            ?: throw IllegalStateException("Не удалось создать одноразовое подтверждение.")
-                        app.toolRegistry.execute(toolId, arguments, approval)
-                    } catch (error: Exception) {
-                        com.rimermike.virus.core.ToolExecutionResult(false, error.message ?: error.javaClass.simpleName)
-                    }
+                    val result = app.toolRegistry.execute(toolId, arguments, approval)
                     val updated = try {
                         app.taskEngine.resolveApproval(
                             task.id,
