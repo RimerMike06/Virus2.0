@@ -147,6 +147,37 @@ object ToolKnowledgeCatalog {
         return objectSchema(fields, required)
     }
 
+    /** Enforce the advertised schema locally; provider-side JSON schema is not a security boundary. */
+    fun validateArguments(descriptor: AssistantToolDescriptor, arguments: Map<String, String>): String? {
+        return try {
+            val schema = schemaFor(descriptor)
+            val properties = schema.optJSONObject("properties") ?: JSONObject()
+            val required = schema.optJSONArray("required") ?: org.json.JSONArray()
+            val unknown = arguments.keys.firstOrNull { !properties.has(it) }
+            if (unknown != null) return "Параметр '$unknown' отсутствует в схеме инструмента."
+            for (index in 0 until required.length()) {
+                val key = required.optString(index)
+                if (arguments[key].isNullOrBlank()) return "Не указан обязательный параметр '$key'."
+            }
+            arguments.forEach { (key, value) ->
+                val type = properties.optJSONObject(key)?.optString("type").orEmpty()
+                val valid = when (type) {
+                    "string" -> true
+                    "integer" -> value.toLongOrNull() != null
+                    "number" -> value.toDoubleOrNull()?.isFinite() == true
+                    "boolean" -> value.toBooleanStrictOrNull() != null
+                    "object" -> runCatching { JSONObject(value) }.isSuccess
+                    "array" -> runCatching { org.json.JSONArray(value) }.isSuccess
+                    else -> false
+                }
+                if (!valid) return "Параметр '$key' не соответствует типу '$type'."
+            }
+            null
+        } catch (error: Exception) {
+            "Не удалось проверить параметры инструмента: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
+
     fun providerDefinitions(descriptors: List<AssistantToolDescriptor>): List<ProviderToolDefinition> =
         descriptors.sortedBy { it.id }.map { descriptor ->
             ProviderToolDefinition(
