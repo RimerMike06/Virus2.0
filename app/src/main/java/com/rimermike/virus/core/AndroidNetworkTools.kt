@@ -176,7 +176,7 @@ class AndroidUploadTool(context: Context) : AssistantTool {
         val uri = Uri.parse(rawUri)
         val bytes = app.contentResolver.openInputStream(uri)?.use {
             ApprovalResourceFingerprint.readBounded(it, SafeNetwork.MAX_DOWNLOAD_BYTES)
-        } ?: return arguments
+        } ?: error("Не удалось прочитать выбранный файл для подтверждения.")
         val name = (uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin")
             .filter { it.isLetterOrDigit() || it in "._-" }.take(100).ifBlank { "upload.bin" }
         return arguments + mapOf(
