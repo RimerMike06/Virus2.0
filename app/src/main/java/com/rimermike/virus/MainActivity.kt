@@ -1172,7 +1172,8 @@ class MainActivity : Activity() {
     ) {
         val descriptor = toolRegistry.descriptors().firstOrNull { it.id == proposal.toolId }
         if (descriptor == null || !toolRegistry.requiresApproval(proposal.toolId, proposal.arguments)) {
-            output.append("\n\nVIRUS: Инструмент больше недоступен или параметры изменились. Ничего не выполнено.")
+            if (fromVoice) (application as VirusApplication).clearPendingVoiceApproval()
+            output.append("\n\nVIRUS: Инструмент больше недоступен или параметры изменились. Ничего не выполнено; устаревший запрос подтверждения удалён.")
             return
         }
         val summary = buildString {
