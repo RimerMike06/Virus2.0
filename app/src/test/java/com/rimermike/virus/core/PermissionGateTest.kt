@@ -28,3 +28,25 @@ class PermissionGateTest {
         assertFalse(gate.consume(approval, "tool", emptyMap()))
     }
 }
+    @Test fun registryRequiresOneUseApprovalForRequiresConfirmationRisk() {
+        val registry = AssistantToolRegistry()
+        registry.register(object : AssistantTool {
+            override val descriptor = AssistantToolDescriptor(
+                "screen.tap", "Tap screen", ActionRisk.REQUIRES_CONFIRMATION
+            )
+            override fun execute(
+                arguments: Map<String, String>,
+                context: ToolExecutionContext
+            ): ToolExecutionResult = ToolExecutionResult(
+                context.explicitlyConfirmed,
+                if (context.explicitlyConfirmed) "approved" else "not approved"
+            )
+        })
+        val args = mapOf("text" to "Continue")
+        assertFalse(registry.execute("screen.tap", args).success)
+        val approval = registry.approve("screen.tap", args)
+        assertNotNull(approval)
+        assertTrue(registry.execute("screen.tap", args, approval).success)
+        assertFalse(registry.execute("screen.tap", args, approval).success)
+    }
+
