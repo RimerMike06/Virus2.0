@@ -103,7 +103,10 @@ private class AndroidSafWorkspace(context: Context) {
         return arguments + mapOf(
             "__virus_workspace_tree" to tree.toString(),
             "__virus_target_uris" to targets.joinToString("\n") { it.toString() },
-            "__virus_target_identities" to targets.joinToString("\n") { resourceIdentity(it) },
+            "__virus_target_identities" to targets.joinToString("\n") {
+                java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(resourceIdentity(it).toByteArray(Charsets.UTF_8))
+            },
             "__virus_resource_name" to label,
             "__virus_resource_source" to name(rootDocument(tree))
         )
@@ -122,6 +125,11 @@ private class AndroidSafWorkspace(context: Context) {
             "Файловый объект или папка назначения изменились после подтверждения. Ничего не выполнено; повтори запрос."
         }
         val expectedIdentities = arguments["__virus_target_identities"]?.split('\n').orEmpty()
+            .map { encoded ->
+                runCatching {
+                    String(java.util.Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8)
+                }.getOrElse { throw IllegalStateException("Не удалось прочитать зафиксированные метаданные объекта.") }
+            }
         val currentIdentities = currentTargets.map { resourceIdentity(it) }
         require(expectedIdentities.isNotEmpty() && currentIdentities == expectedIdentities) {
             "Метаданные файла или папки изменились после подтверждения. Ничего не выполнено; повтори запрос."
