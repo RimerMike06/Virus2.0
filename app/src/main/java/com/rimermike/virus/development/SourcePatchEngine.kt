@@ -138,6 +138,34 @@ class SourcePatchEngine(
         )
     }
 
+    /** Prepares an exact-content replacement, used to restore any retained historical version. */
+    fun previewContent(
+        workspace: ProjectWorkspace,
+        relativePath: String,
+        expectedRevision: String,
+        targetContent: String
+    ): ProjectPatchPreview {
+        require(expectedRevision.isNotBlank()) { "Для подготовки изменения нужна ревизия файла." }
+        require(targetContent.toByteArray(Charsets.UTF_8).size <= maxDocumentBytes) {
+            "Выбранная историческая версия превышает допустимый размер файла."
+        }
+        val path = ProjectPathPolicy.normalizeRelativePath(relativePath)
+        val current = provider.readText(workspace, path, maxDocumentBytes)
+        require(current.revision == expectedRevision) {
+            "Файл изменился. Обнови его состояние и подготовь восстановление заново."
+        }
+        return ProjectPatchPreview(
+            workspaceId = workspace.id,
+            relativePath = path,
+            expectedRevision = current.revision,
+            originalContent = current.content,
+            proposedContent = targetContent,
+            replacements = 1,
+            changed = current.content != targetContent,
+            summary = buildSummary(current.content, targetContent, 1)
+        )
+    }
+
     /** Called only by the explicit confirmation UI after displaying this exact preview. */
     fun approve(preview: ProjectPatchPreview, userConfirmed: Boolean): ProjectPatchApproval {
         require(userConfirmed) { "Подтверждение не получено." }
@@ -176,10 +204,14 @@ class SourcePatchEngine(
             content = preview.proposedContent,
             expectedRevision = preview.expectedRevision
         )
+        val verified = provider.readText(workspace, preview.relativePath, maxDocumentBytes)
+        require(verified.content == preview.proposedContent) {
+            "Поставщик не подтвердил точное содержимое после записи. Снимок сохранён для восстановления."
+        }
         val finalized = runCatching {
-            snapshotStore.markApplied(workspace.id, snapshotId, written.revision, preview.proposedContent)
+            snapshotStore.markApplied(workspace.id, snapshotId, verified.revision, verified.content)
         }.getOrNull()
-        return ProjectPatchApplyResult(written, snapshotId, finalized)
+        return ProjectPatchApplyResult(verified, snapshotId, finalized)
     }
 
     /** Loads a stored snapshot and verifies that the patched revision is still current. */
