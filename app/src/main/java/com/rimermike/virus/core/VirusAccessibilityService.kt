@@ -54,7 +54,7 @@ class VirusAccessibilityService : AccessibilityService() {
             }
         }
         visit(root, 0)
-        return if (lines.isEmpty()) "Активное окно найдено, но доступных элементов интерфейса нет."
+        if (lines.isEmpty()) "Активное окно найдено, но доступных элементов интерфейса нет."
         else "Дерево активного окна (ограничено $MAX_NODES элементами):\n" + lines.joinToString("\n")
     }
 
