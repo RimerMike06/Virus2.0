@@ -32,8 +32,8 @@ data class ProjectSymbolIndex(
         val scores = linkedMapOf<String, Int>()
         symbols.forEach { symbol ->
             val name = symbol.name.lowercase()
-            val score = terms.sumOf { term ->
-                when {
+            val score = terms.fold(0) { total, term ->
+                total + when {
                     name == term -> 8
                     name.contains(term) -> 4
                     term.contains(name) && name.length >= 3 -> 2
@@ -44,7 +44,7 @@ data class ProjectSymbolIndex(
         }
         imports.forEach { item ->
             val target = item.target.lowercase()
-            val score = terms.sumOf { term -> if (target.contains(term)) 2 else 0 }
+            val score = terms.fold(0) { total, term -> total + if (target.contains(term)) 2 else 0 }
             if (score > 0) scores[item.relativePath] = (scores[item.relativePath] ?: 0) + score
         }
         return scores.entries.sortedWith(
