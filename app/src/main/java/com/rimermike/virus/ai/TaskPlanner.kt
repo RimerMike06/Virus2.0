@@ -194,7 +194,7 @@ chosenStrategy, strategyRationale и alternativesConsidered обязательн
         ) throw IllegalStateException(response)
 
         try {
-            return TaskPlanParser.parse(response)
+            return TaskPlanParser.parseStrategic(response)
         } catch (firstError: IllegalArgumentException) {
             // Some OpenAI-compatible models ignore JSON mode or return explanatory prose.
             // Ask the same configured provider to repair only the format, then validate again.
@@ -217,7 +217,7 @@ $response
                 repaired.startsWith("Ошибка подключения:")
             ) throw IllegalStateException(repaired)
             return try {
-                TaskPlanParser.parse(repaired)
+                TaskPlanParser.parseStrategic(repaired)
             } catch (repairError: IllegalArgumentException) {
                 throw IllegalArgumentException(
                     "Модель дважды вернула неподдерживаемый формат. План не принят. " +
