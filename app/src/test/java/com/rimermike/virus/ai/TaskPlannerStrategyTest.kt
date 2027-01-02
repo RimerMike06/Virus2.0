@@ -22,7 +22,7 @@ class TaskPlannerStrategyTest {
             }
         """.trimIndent()
 
-        val plan = TaskPlanParser.parse(raw)
+        val plan = TaskPlanParser.parseStrategic(raw)
 
         assertEquals("Сначала диагностика, затем точечные исправления", plan.chosenStrategy)
         assertEquals(2, plan.alternativesConsidered.size)
