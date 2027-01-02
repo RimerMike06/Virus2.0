@@ -117,7 +117,8 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
         return AgentRunResult(
             if (success) AgentStage.TOOL_EXECUTED else AgentStage.TOOL_REJECTED,
             requests.joinToString(",") { it.toolId },
-            results.joinToString("\n\n") { (id, result) -> "[$id] ${result.message}" }
+            if (results.size == 1) results.single().second.message
+            else results.joinToString("\n\n") { (id, result) -> "[$id] ${result.message}" }
         )
     }
 
@@ -165,13 +166,13 @@ class AgentRuntime(private val tools: AssistantToolRegistry) {
 
     private fun resolveAndroidDiagnostics(value: String): List<String> {
         val ids = linkedSetOf<String>()
-        if (listOf("состояние батареи", "уровень заряда", "заряд батареи", "battery status").any(value::contains)) ids += "android.battery"
-        if (listOf("оперативная память", "сколько ram", "состояние ram", "memory usage").any(value::contains)) ids += "android.memory"
+        if (listOf("состояние батареи", "уровень заряда", "заряд батареи", "заряда батареи", "battery status").any(value::contains)) ids += "android.battery"
+        if (listOf("оперативная память", "оперативную память", "сколько ram", "состояние ram", "memory usage").any(value::contains)) ids += "android.memory"
         if (listOf("свободное место", "состояние хранилища", "объём накопителя", "storage status").any(value::contains)) ids += "android.storage"
         if (listOf("характеристики процессора", "информация о cpu", "cpu info").any(value::contains)) ids += "android.cpu"
         if (listOf("температурный статус", "проверь перегрев", "thermal status").any(value::contains)) ids += "android.thermal"
         if (listOf("список датчиков", "какие датчики", "sensor list").any(value::contains)) ids += "android.sensors"
-        if (listOf("состояние подключения", "тип подключения", "информация о сети", "network status").any(value::contains)) ids += "android.network"
+        if (listOf("состояние подключения", "тип подключения", "информация о сети", "network status", "проверь интернет соединение", "проверь wi-fi", "проверь wifi", "состояние wi-fi", "состояние wifi").any(value::contains)) ids += "android.network"
         if (listOf("модель телефона", "версия android", "информация об устройстве", "device info").any(value::contains)) ids += "android.device_info"
         return ids.toList()
     }
