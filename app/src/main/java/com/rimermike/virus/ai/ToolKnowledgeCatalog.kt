@@ -2,6 +2,7 @@ package com.rimermike.virus.ai
 
 import com.rimermike.virus.core.ActionRisk
 import com.rimermike.virus.core.AssistantToolDescriptor
+import org.json.JSONObject
 
 /**
  * Gives the language model a grounded, runtime-generated inventory of tools that
