@@ -48,7 +48,7 @@ class PermissionGateTest {
             override fun execute(
                 arguments: Map<String, String>,
                 context: ToolExecutionContext
-            ) = ToolExecutionResult(context.explicitlyConfirmed, "volume changed")
+            ) = ToolExecutionResult(arguments["action"] == "get" || context.explicitlyConfirmed, "volume changed")
         })
         val readArgs = mapOf("action" to "get")
         assertFalse(registry.requiresApproval("android.volume", readArgs))
