@@ -89,7 +89,7 @@ class VirusApplication : Application() {
             executor = AutonomousStepExecutor { task, step ->
                 taskAssistant.executeTaskStep(task, step, toolRegistry)
             },
-            approvalRecovery = AutonomousApprovalRecovery { _, step ->
+            approvalRecovery = AutonomousApprovalRecovery { task, step ->
                 val proposal = runCatching { JSONObject(step.lastResult.orEmpty()) }.getOrNull()
                 if (proposal == null || !proposal.optBoolean("__virus_pending_tool_approval", false)) {
                     null
