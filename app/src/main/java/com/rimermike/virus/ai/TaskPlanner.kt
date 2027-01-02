@@ -14,7 +14,12 @@ data class TaskPlan(
 )
 
 object TaskPlanParser {
-    fun parse(raw: String): TaskPlan {
+    fun parse(raw: String): TaskPlan = parseInternal(raw, requireStrategyComparison = false)
+
+    /** Strict entry point for newly generated and recovery plans. */
+    fun parseStrategic(raw: String): TaskPlan = parseInternal(raw, requireStrategyComparison = true)
+
+    private fun parseInternal(raw: String, requireStrategyComparison: Boolean): TaskPlan {
         val text = raw.trim()
         require(text.isNotBlank()) { "Модель вернула пустой план." }
 
@@ -52,6 +57,13 @@ object TaskPlanParser {
         val chosenStrategy = parsed.optString("chosenStrategy").trim()
         val strategyRationale = parsed.optString("strategyRationale").trim()
         val alternativesConsidered = readTextArray(parsed.optJSONArray("alternativesConsidered"))
+        if (requireStrategyComparison) {
+            require(chosenStrategy.isNotBlank()) { "В плане не указана выбранная стратегия." }
+            require(strategyRationale.isNotBlank()) { "В плане не объяснён выбор стратегии." }
+            require(alternativesConsidered.size >= 2) {
+                "Для сравнения стратегий нужны минимум две рассмотренные альтернативы."
+            }
+        }
         return TaskPlan(
             title = title,
             steps = steps,
@@ -151,7 +163,7 @@ alternativesConsidered (минимум две), successCriteria, steps и cautio
             response.startsWith("Нет сохранённого API-ключа") ||
             response.startsWith("Ошибка подключения:")
         ) throw IllegalStateException(response)
-        return TaskPlanParser.parse(response)
+        return TaskPlanParser.parseStrategic(response)
     }
 
     fun createPlan(task: String): TaskPlan {
