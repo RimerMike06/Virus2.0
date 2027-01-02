@@ -133,7 +133,7 @@ class MainActivity : Activity() {
         answer.text = assistant.history().joinToString("\n\n") { (if (it.role == "user") "Ты" else "VIRUS") + ":\n" + it.content }
         val historyScroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(answer, ScrollView.LayoutParams(
+            addView(answer, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -1295,6 +1295,172 @@ class MainActivity : Activity() {
         speechOutput = null
         aiExecutor.shutdown()
         super.onDestroy()
+    }
+
+
+    private fun showFileOperationFields(
+        title: String,
+        hints: List<String>,
+        onSubmit: (List<String>) -> Unit
+    ) {
+        require(hints.isNotEmpty()) { "Нужно указать хотя бы одно поле." }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val inputs = hints.map { hint ->
+            EditText(this).apply {
+                this.hint = hint
+                setSingleLine(hint.length < 48)
+                inputType = InputType.TYPE_CLASS_TEXT or
+                    (if (hint.contains("мс") || hint.startsWith("x") || hint.startsWith("y")) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
+            }.also(fields::addView)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(fields)
+            .setPositiveButton("Продолжить") { _, _ ->
+                onSubmit(inputs.map { it.text?.toString()?.trim().orEmpty() })
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun runConfirmedFileOperation(
+        toolId: String,
+        arguments: Map<String, String>,
+        description: String
+    ) = runConfirmedTool(toolId, arguments, description)
+
+    private fun runConfirmedTool(
+        toolId: String,
+        arguments: Map<String, String>,
+        description: String
+    ) {
+        val pinnedArguments = toolRegistry.bindApprovalArguments(toolId, arguments)
+        if (pinnedArguments == null) {
+            showMessage("Инструмент недоступен: $toolId")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Подтвердить действие")
+            .setMessage(description + "\n\n" + pinnedArguments.filterKeys { !it.startsWith("__virus_") }
+                .entries.joinToString("\n") { "${it.key}: ${it.value}" })
+            .setPositiveButton("Подтвердить") { _, _ ->
+                val approval = if (toolRegistry.requiresApproval(toolId, pinnedArguments)) {
+                    toolRegistry.approve(toolId, pinnedArguments)
+                } else null
+                if (toolRegistry.requiresApproval(toolId, pinnedArguments) && approval == null) {
+                    showMessage("Не удалось подготовить одноразовое подтверждение.")
+                    return@setPositiveButton
+                }
+                aiExecutor.execute {
+                    val result = toolRegistry.execute(toolId, pinnedArguments, approval)
+                    runOnUiThread { showMessage(result.message) }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showSkillCreateDialog() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        fun field(hint: String, multiline: Boolean = false) = EditText(this).apply {
+            this.hint = hint
+            if (multiline) {
+                minLines = 3
+                maxLines = 7
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            } else setSingleLine(true)
+            fields.addView(this)
+        }
+        val id = field("ID: латиница, цифры, _ или -").apply {
+            setText("skill-" + UUID.randomUUID().toString().take(8))
+        }
+        val name = field("Название навыка")
+        val description = field("Краткое описание")
+        val triggers = field("Ключевые фразы через запятую (необязательно)")
+        val instructions = field("Инструкции для VIRUS", true)
+        AlertDialog.Builder(this)
+            .setTitle("Создать навык VIRUS")
+            .setMessage("Навык хранит текстовые инструкции. Он не запускает код и не расширяет права инструментов.")
+            .setView(fields)
+            .setPositiveButton("Сохранить") { _, _ ->
+                try {
+                    val registered = toolRegistry.descriptors().map { it.id }.toSet()
+                    skillStore.save(
+                        AssistantSkill(
+                            id = id.text.toString().trim(),
+                            name = name.text.toString(),
+                            description = description.text.toString(),
+                            triggers = triggers.text.toString().split(",").map { it.trim() }.filter { it.isNotBlank() },
+                            instructions = instructions.text.toString()
+                        ),
+                        registered
+                    )
+                    showMessage("Навык сохранён.")
+                } catch (error: Exception) {
+                    showMessage("Не удалось сохранить навык: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showMcpConnectDialog() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val manager = (application as VirusApplication).mcpManager
+        val endpoint = EditText(this).apply {
+            hint = "HTTPS URL MCP endpoint"
+            setSingleLine(true)
+            setText(manager.savedEndpoint().orEmpty())
+        }
+        val token = EditText(this).apply {
+            hint = "Bearer token (необязательно)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        fields.addView(endpoint)
+        fields.addView(token)
+        AlertDialog.Builder(this)
+            .setTitle("Подключить MCP-сервер")
+            .setMessage("VIRUS проверит HTTPS endpoint, подключится и зарегистрирует найденные инструменты. Вызовы удалённых инструментов требуют подтверждения.")
+            .setView(fields)
+            .setPositiveButton("Подключить") { _, _ ->
+                val address = endpoint.text.toString().trim()
+                val secret = token.text.toString().trim().ifBlank { null }
+                aiExecutor.execute {
+                    val result = runCatching { manager.connect(address, secret) }
+                    runOnUiThread {
+                        result.onSuccess { descriptors ->
+                            showMessage("MCP подключён. Зарегистрировано инструментов: ${descriptors.size}.")
+                        }.onFailure { error ->
+                            showMessage("Не удалось подключить MCP: ${error.message ?: error.javaClass.simpleName}")
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showMcpToolsDialog() {
+        val descriptors = toolRegistry.descriptors().filter { it.id.startsWith("mcp.") }
+        if (descriptors.isEmpty()) {
+            showMessage("Нет подключённых MCP-инструментов.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Инструменты MCP")
+            .setItems(descriptors.map { "${it.id}\n${it.description}" }.toTypedArray(), null)
+            .setPositiveButton("Закрыть", null)
+            .show()
     }
 
     private fun showProviderSettings() {
