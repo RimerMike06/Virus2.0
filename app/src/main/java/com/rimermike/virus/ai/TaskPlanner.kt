@@ -52,11 +52,6 @@ object TaskPlanParser {
         val chosenStrategy = parsed.optString("chosenStrategy").trim()
         val strategyRationale = parsed.optString("strategyRationale").trim()
         val alternativesConsidered = readTextArray(parsed.optJSONArray("alternativesConsidered"))
-        require(chosenStrategy.isNotBlank()) { "В плане не указана выбранная стратегия." }
-        require(strategyRationale.isNotBlank()) { "В плане не объяснён выбор стратегии." }
-        require(alternativesConsidered.size >= 2) {
-            "Для сравнения стратегий нужны минимум две рассмотренные альтернативы."
-        }
         return TaskPlan(
             title = title,
             steps = steps,
